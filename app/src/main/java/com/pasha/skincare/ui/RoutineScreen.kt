@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -182,12 +183,21 @@ private fun RoutinePage(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val notePreview = remember { DisplayPrefs.flag(context, DisplayPrefs.NOTE_PREVIEW) }
+    val showWeek = remember { DisplayPrefs.flag(context, DisplayPrefs.WEEK_STRIP) }
+    var celebrate by remember { mutableStateOf(0) }
+    var prevK by remember { mutableStateOf(ui.items.count { it.done }) }
     val tap: (RoutineItem) -> Unit = { item ->
         if (!item.done) {
+            val last = ui.items.count { !it.done } == 1
             if (DisplayPrefs.flag(context, DisplayPrefs.HAPTIC)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) DoneSound.play()
+            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) { if (last) DoneSound.fanfare() else DoneSound.play() }
         }
         onToggle(item)
+    }
+    LaunchedEffect(ui.items.count { it.done }, ui.items.size) {
+        val now = ui.items.count { it.done }
+        if (ui.items.isNotEmpty() && now == ui.items.size && prevK < now) celebrate += 1
+        prevK = now
     }
     val morning = ui.session == MORNING
     val n = ui.items.size
@@ -245,7 +255,7 @@ private fun RoutinePage(
                     }
                 }
             }
-            if (week.isNotEmpty()) {
+            if (showWeek && week.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     week.forEach { (date, status) ->
                         val isToday = date == LocalDate.now()
@@ -381,6 +391,7 @@ private fun RoutinePage(
                 }
             }
         }
+        if (celebrate > 0) Fireworks(key = celebrate)
     }
 }
 
@@ -421,13 +432,98 @@ private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (I
     }
 }
 
-/** A short, soft tick when a treatment is checked. */
+/** Sounds for checking treatments. */
 object DoneSound {
+    /** A short, soft tick. */
     fun play() {
         try {
             val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 35)
             tg.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 130)
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tg.release() }, 400)
         } catch (_: Exception) { }
+    }
+
+    /** A bright little rising fanfare, made from plain sine notes, for when the last treatment is done. */
+    fun fanfare() {
+        Thread {
+            try {
+                val rate = 22050
+                val notes = listOf(
+                    doubleArrayOf(523.25) to 0.14, doubleArrayOf(659.25) to 0.14, doubleArrayOf(783.99) to 0.14,
+                    doubleArrayOf(1046.5, 1318.5, 1568.0) to 0.9,
+                )
+                val data = ArrayList<Short>()
+                for ((freqs, dur) in notes) {
+                    val n = (rate * dur).toInt()
+                    for (i in 0 until n) {
+                        val t = i / rate.toDouble()
+                        val env = minOf(1.0, i / 160.0) * Math.exp(-t * if (dur > 0.5) 3.2 else 7.0)
+                        var v = 0.0
+                        for (f in freqs) v += Math.sin(2 * Math.PI * f * t) * 0.6 + Math.sin(4 * Math.PI * f * t) * 0.18
+                        v = v / freqs.size * env * 0.55
+                        data.add((v * 32767).toInt().coerceIn(-32768, 32767).toShort())
+                    }
+                }
+                val arr = data.toShortArray()
+                val track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+                    )
+                    .setAudioFormat(
+                        android.media.AudioFormat.Builder()
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build(),
+                    )
+                    .setBufferSizeInBytes(arr.size * 2)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(arr, 0, arr.size)
+                track.play()
+                Thread.sleep(arr.size * 1000L / rate + 250)
+                track.release()
+            } catch (_: Exception) { }
+        }.start()
+    }
+}
+
+private class Spark(val angle: Float, val speed: Float, val size: Float)
+private class Burst(val x: Float, val y: Float, val delay: Float, val color: Color, val sparks: List<Spark>)
+
+/** A few firework bursts that rise, spread and fade over about three seconds. Touches pass through. */
+@Composable
+fun Fireworks(key: Int) {
+    val bursts = remember(key) {
+        val rnd = java.util.Random(key * 7919L)
+        val palette = listOf(0xFFFFD166, 0xFFEF476F, 0xFF06D6A0, 0xFF73B1FF, 0xFFFFFFFF, 0xFFD86B94).map { Color(it) }
+        List(6) { i ->
+            Burst(
+                x = 0.15f + rnd.nextFloat() * 0.7f, y = 0.15f + rnd.nextFloat() * 0.4f,
+                delay = i * 0.11f, color = palette[rnd.nextInt(palette.size)],
+                sparks = List(42) { Spark(rnd.nextFloat() * 6.2832f, 0.35f + rnd.nextFloat() * 0.65f, 2.5f + rnd.nextFloat() * 3f) },
+            )
+        }
+    }
+    val t = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { t.animateTo(1f, androidx.compose.animation.core.tween(3200, easing = androidx.compose.animation.core.LinearEasing)) }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val reach = minOf(w, h) * 0.42f
+        bursts.forEach { b ->
+            val u = ((t.value - b.delay) / 0.55f)
+            if (u in 0f..1f) {
+                val ease = 1f - (1f - u) * (1f - u)
+                b.sparks.forEach { s ->
+                    val dx = kotlin.math.cos(s.angle) * s.speed * reach * ease
+                    val dy = kotlin.math.sin(s.angle) * s.speed * reach * ease + u * u * 70f
+                    val a = (1f - u).coerceIn(0f, 1f)
+                    drawCircle(b.color.copy(alpha = a), radius = s.size * (1.2f - u * 0.7f) * density, center = Offset(b.x * w + dx, b.y * h + dy))
+                }
+                // a quick bright flash at the centre
+                if (u < 0.15f) drawCircle(Color.White.copy(alpha = 0.7f * (1f - u / 0.15f)), radius = 26f * density * (0.5f + u * 5f), center = Offset(b.x * w, b.y * h))
+            }
+        }
     }
 }

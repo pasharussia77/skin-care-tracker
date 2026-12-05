@@ -143,11 +143,15 @@ object WidgetUpdater {
         rv.setTextColor(R.id.title, ink)
         val day = ui.courseDay
         val len = ui.courseLength
-        val sub = when {
+        val sub: CharSequence = when {
             day == null -> ""
             ui.paused -> "Paused"
             len != null && day > len -> "Course ended"
-            else -> "Day $day of $len"
+            else -> android.text.SpannableString("Day $day of $len").apply {
+                // "of N" is smaller so the day number itself is the big thing
+                val cut = "Day $day".length
+                setSpan(android.text.style.RelativeSizeSpan(0.42f), cut, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         rv.setTextViewText(R.id.sub, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY) || ui.paused) sub else "")
         rv.setTextColor(R.id.sub, ink)

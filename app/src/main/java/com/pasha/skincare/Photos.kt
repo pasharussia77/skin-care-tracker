@@ -88,7 +88,8 @@ object DisplayPrefs {
     const val WIDGET_NOTES = "widget_notes"
     const val WIDGET_DAY = "widget_day"
     const val WIDGET_COUNT = "widget_count"
+    const val WEEK_STRIP = "week_strip"
 
-    fun flag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean(key, key != SOUND && key != NOTE_PREVIEW)
+    fun flag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean(key, key != NOTE_PREVIEW && key != WEEK_STRIP)
     fun setFlag(ctx: Context, key: String, on: Boolean) { prefs(ctx).edit().putBoolean(key, on).apply() }
 }

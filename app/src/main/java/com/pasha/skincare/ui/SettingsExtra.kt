@@ -486,9 +486,10 @@ internal fun DisplayScreen(back: () -> Unit) {
             "Add a photo to a medicine in Medicine and Products Library.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Option(com.pasha.skincare.DisplayPrefs.WEEK_STRIP, "Show this week's days under the header on the Routine screen")
         Text("When you check a treatment", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
         Option(com.pasha.skincare.DisplayPrefs.HAPTIC, "Small vibration")
-        Option(com.pasha.skincare.DisplayPrefs.SOUND, "Soft sound")
+        Option(com.pasha.skincare.DisplayPrefs.SOUND, "Sounds (a soft tick, and a fanfare when the last one is done)")
         Text("Notes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
         Option(com.pasha.skincare.DisplayPrefs.NOTE_PREVIEW, "Show today's note under the treatment on the Routine screen")
         Text("Widgets", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))

@@ -86,6 +86,13 @@ fun SettingsScreen(vm: AppViewModel) {
             "morning" -> RoutineEditor(vm, MORNING) { screen = "home" }
             "evening" -> RoutineEditor(vm, EVENING) { screen = "home" }
             "diagnostics" -> DiagnosticsScreen(vm) { screen = "home" }
+            "previous" -> PreviousCoursesScreen(vm) { screen = "home" }
+            "windows" -> WindowsScreen { screen = "home" }
+            "notifications" -> NotificationsScreen { screen = "home" }
+            "backup" -> BackupScreen { screen = "home" }
+            "export" -> ExportScreen { screen = "home" }
+            "search" -> SearchScreen(vm) { screen = "home" }
+            "changelog" -> ChangeLogScreen(vm) { screen = "home" }
             "update" -> UpdateScreen { screen = "home" }
         }
     }
@@ -93,25 +100,43 @@ fun SettingsScreen(vm: AppViewModel) {
 
 @Composable
 private fun SettingsHome(open: (String) -> Unit) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Treatment management", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        listOf(
-            "bodyparts" to "Body Parts Library",
-            "products" to "Medicine and Products Library",
-            "treatments" to "Treatments Library",
-            "course" to "Current Course",
-            "morning" to "Morning Routine",
-            "evening" to "Evening Routine",
-            "update" to "App update",
-            "diagnostics" to "Diagnostic report",
-        ).forEach { (key, label) ->
+    @Composable
+    fun group(title: String, items: List<Pair<String, String>>) {
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        items.forEach { (key, label) ->
             Card(Modifier.fillMaxWidth().clickable { open(key) }) {
                 Text(label, Modifier.padding(16.dp), fontSize = 16.sp)
             }
         }
-        Text(
-            "Application preferences, notifications, backup and export come in later steps.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        group(
+            "Treatment management",
+            listOf(
+                "bodyparts" to "Body Parts Library",
+                "products" to "Medicine and Products Library",
+                "treatments" to "Treatments Library",
+                "course" to "Current Course",
+                "morning" to "Morning Routine",
+                "evening" to "Evening Routine",
+                "previous" to "Previous Courses",
+            ),
+        )
+        group(
+            "Application preferences",
+            listOf(
+                "windows" to "Active time windows",
+                "notifications" to "Notifications",
+                "backup" to "Backup and recovery",
+                "export" to "Export to PDF",
+                "search" to "Search",
+                "changelog" to "Treatment change log",
+                "update" to "App update",
+                "diagnostics" to "Diagnostic report",
+            ),
         )
     }
 }
@@ -355,7 +380,7 @@ private fun CourseScreen(vm: AppViewModel, back: () -> Unit) {
     var days by remember(c.id) { mutableStateOf(c.durationDays.toString()) }
     val startOk = runCatching { LocalDate.parse(start) }.isSuccess
     val daysOk = days.toIntOrNull()?.let { it in 1..3650 } == true
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(name, { name = it }, label = { Text("Course name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             start, { start = it }, label = { Text("Start date (yyyy-mm-dd)") },
@@ -373,6 +398,59 @@ private fun CourseScreen(vm: AppViewModel, back: () -> Unit) {
             enabled = name.isNotBlank() && startOk && daysOk,
             onClick = { vm.saveCourse(name, start, days.toInt()); back() },
         ) { Text("Save") }
+        HorizontalDivider()
+        var extending by remember { mutableStateOf(false) }
+        var starting by remember { mutableStateOf(false) }
+        if (startOk) {
+            val last = LocalDate.parse(c.startDate).plusDays(c.durationDays.toLong() - 1)
+            if (LocalDate.now().isAfter(last)) Text("This course has ended. You can extend it or start a new one.", color = MaterialTheme.colorScheme.error)
+        }
+        OutlinedButton(onClick = { extending = true }) { Text("Extend this course") }
+        OutlinedButton(onClick = { starting = true }) { Text("Finish this course and start a new one") }
+        if (extending) {
+            var extra by remember { mutableStateOf("7") }
+            AlertDialog(
+                onDismissRequest = { extending = false },
+                title = { Text("Extend course") },
+                text = { OutlinedTextField(extra, { extra = it }, label = { Text("Extra days") }, singleLine = true) },
+                confirmButton = {
+                    TextButton(enabled = extra.toIntOrNull()?.let { it in 1..3650 } == true, onClick = {
+                        vm.extendCourse(extra.toInt()); extending = false; back()
+                    }) { Text("Extend") }
+                },
+                dismissButton = { TextButton(onClick = { extending = false }) { Text("Cancel") } },
+            )
+        }
+        if (starting) {
+            var newName by remember { mutableStateOf("") }
+            var newStart by remember { mutableStateOf(LocalDate.now().toString()) }
+            var newDays by remember { mutableStateOf(c.durationDays.toString()) }
+            var copy by remember { mutableStateOf(true) }
+            val ok = newName.isNotBlank() && runCatching { LocalDate.parse(newStart) }.isSuccess &&
+                newDays.toIntOrNull()?.let { it in 1..3650 } == true
+            AlertDialog(
+                onDismissRequest = { starting = false },
+                title = { Text("Start a new course") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("The current course moves to Previous Courses with all its records.", fontSize = 13.sp)
+                        OutlinedTextField(newName, { newName = it }, label = { Text("New course name") }, singleLine = true)
+                        OutlinedTextField(newStart, { newStart = it }, label = { Text("Start date (yyyy-mm-dd)") }, singleLine = true)
+                        OutlinedTextField(newDays, { newDays = it }, label = { Text("Duration in days") }, singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Keep the current morning and evening routines", Modifier.weight(1f), fontSize = 13.sp)
+                            androidx.compose.material3.Switch(checked = copy, onCheckedChange = { copy = it })
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = ok, onClick = {
+                        vm.startNewCourse(newName, newStart, newDays.toInt(), copy); starting = false; back()
+                    }) { Text("Start") }
+                },
+                dismissButton = { TextButton(onClick = { starting = false }) { Text("Cancel") } },
+            )
+        }
     }
 }
 

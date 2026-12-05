@@ -54,7 +54,7 @@ fun SkinApp(vm: AppViewModel) {
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
                 0 -> RoutineScreen(vm)
-                1 -> ComingSoon("Calendar")
+                1 -> CalendarScreen(vm)
                 2 -> NotesScreen(vm)
                 else -> SettingsScreen(vm)
             }

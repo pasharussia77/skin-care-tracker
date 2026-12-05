@@ -473,7 +473,7 @@ fun Fireworks(key: Int, morning: Boolean) {
             Confetti(
                 x = rnd.nextFloat(), delay = rnd.nextFloat() * 0.45f, speed = 0.55f + rnd.nextFloat() * 0.6f,
                 sway = 10f + rnd.nextFloat() * 28f, spin = 180f + rnd.nextFloat() * 540f,
-                w = 5f + rnd.nextFloat() * 5f, h = 8f + rnd.nextFloat() * 8f, color = palette[rnd.nextInt(palette.size)],
+                w = 2.5f + rnd.nextFloat() * 2.5f, h = 4f + rnd.nextFloat() * 4f, color = palette[rnd.nextInt(palette.size)],
             )
         }
     }

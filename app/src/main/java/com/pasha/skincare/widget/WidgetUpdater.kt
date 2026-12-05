@@ -39,6 +39,9 @@ const val ACTION_REFRESH = "com.pasha.skincare.widget.REFRESH"
 
 object WidgetUpdater {
     private const val MAX_ROWS = 8
+    /** Highest sun position in the widgets (fraction of the height): just above the first row. */
+    const val WIDGET_SUN_TOP = 0.15f
+    @Volatile var celebrating: String? = null
     private const val PREFS = "widgets"
 
     fun updateAll(context: Context) {
@@ -93,26 +96,37 @@ object WidgetUpdater {
         val density = ctx.resources.displayMetrics.density
         val today = LocalDate.now().toString()
         val build = 20 // frames while the fireworks open
+        val hold = 4 // a short moment at full brightness
         val fadeFrames = 14 // then everything dims out like drifting smoke
-        val frames = build + fadeFrames
+        val frames = build + hold + fadeFrames
+        // Same picture size as the resting widget, so the last frame is exactly the resting look.
+        val sizes = HashMap<Int, Pair<Int, Int>>()
+        val skies = HashMap<Int, Bitmap>()
+        for (id in ids) {
+            val opts = mgr.getAppWidgetOptions(id)
+            val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 300
+            val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 500
+            var w0 = (wDp * density).toInt()
+            var h0 = (hDp * density).toInt()
+            val scale0 = min(1f, 900f / max(w0, h0))
+            w0 = max(120, (w0 * scale0).toInt())
+            h0 = max(120, (h0 * scale0).toInt())
+            sizes[id] = w0 to h0
+            val sky = Bitmap.createBitmap(w0, h0, Bitmap.Config.ARGB_8888)
+            SkyRenderer.draw(Canvas(sky), w0.toFloat(), h0.toFloat(), 1, 1, morning, WIDGET_SUN_TOP) // finished sky (all done)
+            skies[id] = sky
+        }
         for (f in 1..frames) {
+            val t0 = android.os.SystemClock.uptimeMillis()
             val p = min(1f, f / build.toFloat())
-            val fd = if (f <= build) 0f else (f - build) / fadeFrames.toFloat()
+            val fd = if (f <= build + hold) 0f else (f - build - hold) / fadeFrames.toFloat()
             val fade = fd * fd * (3f - 2f * fd)
             for (id in ids) {
                 try {
-                    val opts = mgr.getAppWidgetOptions(id)
-                    val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 300
-                    val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 500
-                    var w = (wDp * density).toInt()
-                    var h = (hDp * density).toInt()
-                    val sc = min(1f, 480f / max(w, h)) // small frames keep each update light
-                    w = max(100, (w * sc).toInt())
-                    h = max(100, (h * sc).toInt())
-                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val (w, h) = sizes.getValue(id)
+                    val bmp = skies.getValue(id).copy(Bitmap.Config.ARGB_8888, true)
                     val c = Canvas(bmp)
-                    SkyRenderer.draw(c, w.toFloat(), h.toFloat(), 1, 1, morning) // finished sky (all done)
-                    Sparkles.draw(c, w.toFloat(), h.toFloat(), density * sc, today, morning, p, fade)
+                    Sparkles.draw(c, w.toFloat(), h.toFloat(), density, today, morning, p, fade)
                     val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
                     rv.setImageViewBitmap(R.id.bg, bmp)
                     mgr.partiallyUpdateAppWidget(id, rv)
@@ -120,7 +134,7 @@ object WidgetUpdater {
                     AppLog.e("Widget", "animation frame failed", e)
                 }
             }
-            kotlinx.coroutines.delay(110)
+            kotlinx.coroutines.delay(max(10L, 110L - (android.os.SystemClock.uptimeMillis() - t0)))
         }
     }
 
@@ -178,9 +192,10 @@ object WidgetUpdater {
         w = max(120, (w * scale).toInt())
         h = max(120, (h * scale).toInt())
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
+        SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning, WIDGET_SUN_TOP)
         val allDone = n > 0 && k == n && !ui.paused
-        if (allDone) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today, morning)
+        // while the celebration plays, the static fireworks stay out so nothing twitches at the start
+        if (allDone && celebrating != session) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today, morning)
 
         val showPhotos = DisplayPrefs.showPhotos(ctx)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
@@ -362,9 +377,14 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     }
                     else -> AppLog.i("Widget", "Refresh: ${intent.action}")
                 }
+                if (celebrate && session != null) WidgetUpdater.celebrating = session
                 WidgetUpdater.updateAllNow(app)
                 if (celebrate && session != null) {
-                    WidgetUpdater.playCelebration(app, session)
+                    try {
+                        WidgetUpdater.playCelebration(app, session)
+                    } finally {
+                        WidgetUpdater.celebrating = null
+                    }
                     WidgetUpdater.updateAllNow(app) // back to the crisp, full-size finished picture
                 }
             } catch (e: Exception) {
@@ -439,9 +459,9 @@ object Sparkles {
                 val outer = inner + (outerFull - inner) * ease
                 val c = if (j % 2 == 0) col else col2
                 paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = 1.8f * density
+                paint.strokeWidth = (1.8f + 0.7f * (1f - fade)) * density
                 paint.color = c
-                paint.alpha = (220 * k).toInt()
+                paint.alpha = (255 * k).toInt()
                 canvas.drawLine(cx + kotlin.math.cos(a) * inner, cy + kotlin.math.sin(a) * inner, cx + kotlin.math.cos(a) * outer, cy + kotlin.math.sin(a) * outer, paint)
                 paint.style = android.graphics.Paint.Style.FILL
                 canvas.drawCircle(cx + kotlin.math.cos(a) * outer * 1.08f, cy + kotlin.math.sin(a) * outer * 1.08f, 2.4f * density, paint)

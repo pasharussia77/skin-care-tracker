@@ -245,7 +245,8 @@ private fun RoutinePage(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("$k / $n", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                    if (n > 0 && k == n) Text("All done", color = accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    // always takes its space (clear until everything is done) so nothing below it shifts
+                    Text("All done", color = if (n > 0 && k == n) accent else Color.Transparent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(Modifier.padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (i in 0..1) {
                             Box(

@@ -406,7 +406,8 @@ object Sparkles {
 
     fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean, p: Float = 1f, fade: Float = 1f) {
         // fade 0 = bright burst, fade 1 = only faint hints of it (the resting look)
-        val k = 1f - 0.8f * fade
+        val night = if (morning) 1f else 0.6f // night traces are gentler than the day ones
+        val k = (1f - 0.8f * fade) * night
         val rnd = java.util.Random(seedText.hashCode().toLong())
         val colors = if (morning)
             intArrayOf(0xFFD86B94.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFB444.toInt(), 0xFF06C28F.toInt(), 0xFFB388FF.toInt(), 0xFF4CA6F0.toInt())
@@ -433,10 +434,10 @@ object Sparkles {
                 pm.getSegment(0f, pm.length * rp, seg, true)
                 paint.strokeWidth = 2.2f * density
                 paint.color = smoke
-                paint.alpha = 70
+                paint.alpha = (70 * night).toInt()
                 canvas.drawPath(seg, paint)
                 paint.strokeWidth = 5f * density
-                paint.alpha = 26
+                paint.alpha = (26 * night).toInt()
                 canvas.drawPath(seg, paint)
             }
         }

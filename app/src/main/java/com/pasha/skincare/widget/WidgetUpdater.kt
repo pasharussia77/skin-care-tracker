@@ -269,6 +269,8 @@ object WidgetUpdater {
         items.take(MAX_ROWS).forEachIndexed { index, item ->
             val row = RemoteViews(ctx.packageName, R.layout.widget_row)
             row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
+            // outside its time window (and not unlocked) the rows look slightly grayed out
+            row.setFloat(R.id.row_root, "setAlpha", if (locked) 0.6f else 1f)
             val iconRes = BodyIcons.resFor(item.icon)
             val iconPhoto = BodyIcons.photoName(item.icon)?.let { n -> Photos.load(ctx, n, 200)?.let { Photos.circle(it, 120) } }
             row.setInt(R.id.row_icon, "setBackgroundResource", if (iconRes != null || iconPhoto != null) R.drawable.ic_bg_white else iconBg)

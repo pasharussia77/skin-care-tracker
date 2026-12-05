@@ -123,7 +123,8 @@ object ActiveWindows {
         val times = listOf(start(MORNING), end(MORNING), start(EVENING), end(EVENING)).sorted()
         val today = now.toLocalDate()
         val next = times.map { LocalDateTime.of(today, it) }.firstOrNull { it.isAfter(now) }
-            ?: LocalDateTime.of(today.plusDays(1), times.first())
+            // after the last window of the day: refresh at midnight, so the new day starts with an empty list
+            ?: LocalDateTime.of(today.plusDays(1), LocalTime.MIDNIGHT)
         return next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 }

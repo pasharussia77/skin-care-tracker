@@ -87,7 +87,7 @@ object SkyRenderer {
         // from the centre at the bottom, drifting to the right as it climbs
         val sunX = w * (0.5f + 0.22f * sunT)
         // sun and moon always look as pale as they do behind the frosted rows, so they never change as they pass them
-        val pale = if (morning) 0.36f else 0.14f
+        val pale = if (morning) 0.36f else 0.42f
         fun soft(c: Int) = ColorUtils.blendARGB(c, WHITE, pale)
 
         // Stars (evening)

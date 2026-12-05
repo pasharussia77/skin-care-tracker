@@ -351,10 +351,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            var soundUntil = 0L
             try {
                 val session = intent.getStringExtra("session")
                 var celebrate = false
-                var soundUntil = 0L
                 when (intent.action) {
                     ACTION_TOGGLE -> {
                         val index = intent.getIntExtra("index", -1)

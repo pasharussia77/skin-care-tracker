@@ -489,7 +489,17 @@ internal fun DisplayScreen(back: () -> Unit) {
         Option(com.pasha.skincare.DisplayPrefs.WEEK_STRIP, "Show this week's days under the header on the Routine screen")
         Text("When you check a treatment", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
         Option(com.pasha.skincare.DisplayPrefs.HAPTIC, "Small vibration")
-        Option(com.pasha.skincare.DisplayPrefs.SOUND, "Sounds (a soft tick, and a fanfare when the last one is done)")
+        Option(com.pasha.skincare.DisplayPrefs.SOUND, "Sounds (a chime for each treatment, and a celebration for the last one)")
+        var vol by remember { mutableStateOf(com.pasha.skincare.DisplayPrefs.soundVolume(context)) }
+        Text("Sound volume (also follows your phone's media volume)", fontSize = 13.sp)
+        androidx.compose.material3.Slider(
+            value = vol, onValueChange = { vol = it }, valueRange = 0.05f..1f,
+            onValueChangeFinished = {
+                com.pasha.skincare.DisplayPrefs.setSoundVolume(context, vol)
+                com.pasha.skincare.Sounds.volume = vol
+                com.pasha.skincare.Sounds.step(0, 5, true) // a sample so you can hear the level
+            },
+        )
         Text("Notes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
         Option(com.pasha.skincare.DisplayPrefs.NOTE_PREVIEW, "Show today's note under the treatment on the Routine screen")
         Text("Widgets", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))

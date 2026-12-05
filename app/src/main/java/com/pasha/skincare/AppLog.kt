@@ -71,6 +71,7 @@ class SkinCareApp : Application() {
         AppLog.init(this)
         AppLog.installCrashHandler()
         ActiveWindows.init(this)
+        Sounds.init(this)
         Reminders.ensureChannel(this)
         Reminders.scheduleNext(this)
         AppLog.i("App", "Started")

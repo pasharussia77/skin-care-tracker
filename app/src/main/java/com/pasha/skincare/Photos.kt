@@ -90,6 +90,9 @@ object DisplayPrefs {
     const val WIDGET_COUNT = "widget_count"
     const val WEEK_STRIP = "week_strip"
 
+    fun soundVolume(ctx: Context): Float = prefs(ctx).getFloat("sound_volume", 0.5f)
+    fun setSoundVolume(ctx: Context, v: Float) { prefs(ctx).edit().putFloat("sound_volume", v).apply() }
+
     fun flag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean(key, key != NOTE_PREVIEW && key != WEEK_STRIP)
     fun setFlag(ctx: Context, key: String, on: Boolean) { prefs(ctx).edit().putBoolean(key, on).apply() }
 }

@@ -186,11 +186,12 @@ private fun RoutinePage(
     val showWeek = remember { DisplayPrefs.flag(context, DisplayPrefs.WEEK_STRIP) }
     var celebrate by remember { mutableStateOf(0) }
     var prevK by remember { mutableStateOf(ui.items.count { it.done }) }
+    val morning = ui.session == MORNING
     val tap: (RoutineItem) -> Unit = { item ->
         if (!item.done) {
             val last = ui.items.count { !it.done } == 1
             if (DisplayPrefs.flag(context, DisplayPrefs.HAPTIC)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) { if (last) DoneSound.fanfare() else DoneSound.play() }
+            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) com.pasha.skincare.Sounds.step(ui.items.count { it.done }, ui.items.size, morning)
         }
         onToggle(item)
     }
@@ -199,7 +200,6 @@ private fun RoutinePage(
         if (ui.items.isNotEmpty() && now == ui.items.size && prevK < now) celebrate += 1
         prevK = now
     }
-    val morning = ui.session == MORNING
     val n = ui.items.size
     val k = ui.items.count { it.done }
     val ink = Color(SkyRenderer.inkColor(k, n, morning))
@@ -432,10 +432,143 @@ private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (I
     }
 }
 
-/** Sounds for checking treatments (see Sounds.kt). */
-object DoneSound {
-    fun play() = com.pasha.skincare.Sounds.chime()
-    fun fanfare() = com.pasha.skincare.Sounds.fanfare()
+private class Spark(val angle: Float, val speed: Float, val size: Float, val color: Color, val twinkle: Float)
+private class Burst(val x: Float, val y: Float, val delay: Float, val ring: Boolean, val sparks: List<Spark>)
+private class Confetti(val x: Float, val delay: Float, val speed: Float, val sway: Float, val spin: Float, val w: Float, val h: Float, val color: Color)
+
+/**
+ * A big celebration: rockets climb from the bottom and burst into multicoloured fireworks with glitter trails,
+ * while confetti rains down. About five seconds. Touches pass through.
+ */
+@Composable
+fun Fireworks(key: Int) {
+    val palette = remember {
+        listOf(0xFFFFD166, 0xFFEF476F, 0xFF06D6A0, 0xFF4CC9F0, 0xFFFFFFFF, 0xFFD86B94, 0xFFB388FF, 0xFFFF9F1C).map { Color(it) }
+    }
+    val bursts = remember(key) {
+        val rnd = java.util.Random(key * 7919L)
+        List(16) { i ->
+            val c1 = palette[rnd.nextInt(palette.size)]
+            val c2 = palette[rnd.nextInt(palette.size)]
+            val ring = rnd.nextInt(3) == 0
+            Burst(
+                x = 0.12f + rnd.nextFloat() * 0.76f, y = 0.12f + rnd.nextFloat() * 0.45f,
+                delay = 0.02f + i * 0.045f + rnd.nextFloat() * 0.03f, ring = ring,
+                sparks = List(if (ring) 48 else 80) { j ->
+                    Spark(
+                        angle = if (ring) j * 6.2832f / 48f else rnd.nextFloat() * 6.2832f,
+                        speed = if (ring) 0.9f else 0.3f + rnd.nextFloat() * 0.7f,
+                        size = 2.2f + rnd.nextFloat() * 3.2f,
+                        color = if (rnd.nextBoolean()) c1 else c2,
+                        twinkle = rnd.nextFloat() * 6.2832f,
+                    )
+                },
+            )
+        }
+    }
+    val confetti = remember(key) {
+        val rnd = java.util.Random(key * 31L)
+        List(140) {
+            Confetti(
+                x = rnd.nextFloat(), delay = rnd.nextFloat() * 0.45f, speed = 0.55f + rnd.nextFloat() * 0.6f,
+                sway = 10f + rnd.nextFloat() * 28f, spin = 180f + rnd.nextFloat() * 540f,
+                w = 5f + rnd.nextFloat() * 5f, h = 8f + rnd.nextFloat() * 8f, color = palette[rnd.nextInt(palette.size)],
+            )
+        }
+    }
+    val t = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { t.animateTo(1f, androidx.compose.animation.core.tween(5200, easing = androidx.compose.animation.core.LinearEasing)) }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val reach = minOf(w, h) * 0.5f
+        val burstLen = 0.26f
+        val rocketLen = 0.07f
+        // soft flash of colour over the whole screen as each burst goes off
+        bursts.forEach { b ->
+            val flash = (t.value - b.delay) / 0.04f
+            if (flash in 0f..1f) drawRect(b.sparks[0].color.copy(alpha = 0.10f * (1f - flash)))
+        }
+        bursts.forEach { b ->
+            val cx = b.x * w
+            val cy = b.y * h
+            // rocket rising
+            val r = (t.value - (b.delay - rocketLen)) / rocketLen
+            if (r in 0f..1f) {
+                val ry = h - (h - cy) * r
+                drawLine(Color.White.copy(alpha = 0.9f), Offset(cx, ry), Offset(cx, ry + 46f * density * (1f - r * 0.4f)), strokeWidth = 3f * density)
+                drawCircle(Color(0xFFFFD166), radius = 4f * density, center = Offset(cx, ry))
+            }
+            val u = (t.value - b.delay) / burstLen
+            if (u in 0f..1f) {
+                if (u < 0.12f) drawCircle(Color.White.copy(alpha = 0.85f * (1f - u / 0.12f)), radius = 34f * density * (0.4f + u * 8f), center = Offset(cx, cy))
+                b.sparks.forEach { s ->
+                    // each spark leaves a short fading trail of glitter
+                    for (trail in 0..3) {
+                        val uu = (u - trail * 0.025f).coerceAtLeast(0f)
+                        val ease = 1f - (1f - uu) * (1f - uu)
+                        val dx = kotlin.math.cos(s.angle) * s.speed * reach * ease
+                        val dy = kotlin.math.sin(s.angle) * s.speed * reach * ease + uu * uu * 90f * density
+                        val tw = 0.65f + 0.35f * kotlin.math.sin(s.twinkle + u * 24f)
+                        val a = ((1f - u) * (1f - trail * 0.25f) * tw).coerceIn(0f, 1f)
+                        drawCircle(s.color.copy(alpha = a), radius = s.size * (1.3f - u * 0.7f) * (1f - trail * 0.18f) * density, center = Offset(cx + dx, cy + dy))
+                    }
+                }
+            }
+        }
+        // confetti
+        confetti.forEach { c ->
+            val f = (t.value - c.delay) / (0.8f - c.delay * 0.4f)
+            if (f in 0f..1f) {
+                val y = -30f + (h + 60f) * f * c.speed.coerceAtMost(1f)
+                val x = c.x * w + kotlin.math.sin(f * 9f + c.sway) * c.sway * density
+                androidx.compose.ui.graphics.drawscope.rotate(c.spin * f, Offset(x, y)) {
+                    drawRect(
+                        c.color.copy(alpha = if (f > 0.85f) (1f - f) / 0.15f else 1f),
+                        topLeft = Offset(x - c.w * density / 2, y - c.h * density / 2),
+                        size = androidx.compose.ui.geometry.Size(c.w * density, c.h * density),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The four main buttons, floating over the sky instead of sitting in a bar. */
+@Composable
+private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(30.dp)
+    val items: List<Triple<String, ImageVector, Int>> = listOf(
+        Triple("Routine", Icons.Default.Home, 0),
+        Triple("Calendar", Icons.Default.DateRange, 1),
+        Triple("Notes", Icons.Default.Edit, 2),
+        Triple("Settings", Icons.Default.Settings, 3),
+    )
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(bottom = 14.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (dark) 0.42f else 0.24f))
+            .border(BorderStroke(1.2.dp, ink.copy(alpha = 0.45f)), shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEach { (label, icon, index) ->
+            val selected = index == 0
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (selected) accent.copy(alpha = 0.35f) else Color.Transparent)
+                    .clickable { if (!selected) onNavigate(index) }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(24.dp))
+                Text(label, color = ink, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
 }
 
 private class Spark(val angle: Float, val speed: Float, val size: Float)

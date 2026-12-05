@@ -192,6 +192,18 @@ object WidgetUpdater {
         }
         val checkOn = if (morning) R.drawable.check_on_m else R.drawable.check_on_n
 
+        // A small floating button that opens the app
+        rv.setInt(R.id.open_app, "setBackgroundResource", rowBg)
+        rv.setTextColor(R.id.open_app, ink)
+        rv.setOnClickPendingIntent(
+            R.id.open_app,
+            PendingIntent.getActivity(
+                ctx, 9100 + (if (morning) 0 else 1),
+                Intent(ctx, com.pasha.skincare.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+
         items.take(MAX_ROWS).forEachIndexed { index, item ->
             val row = RemoteViews(ctx.packageName, R.layout.widget_row)
             row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
@@ -290,7 +302,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 val item = ui.items.getOrNull(index)
                                 if (item != null) {
                                     RoutineRepo.toggle(dao, session, item.treatmentId, today)
-                                    if (!item.done) com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { !it.done } == 1)
+                                    if (!item.done) com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
                                 }
                             }
                         }

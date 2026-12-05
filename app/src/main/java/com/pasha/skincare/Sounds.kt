@@ -55,23 +55,46 @@ object Sounds {
     private fun toShorts(d: DoubleArray): ShortArray =
         ShortArray(d.size) { (d[it].coerceIn(-1.0, 1.0) * 32767).toInt().toShort() }
 
-    /** A clear, soft chime for every checked treatment. */
-    fun chime() {
-        val d = DoubleArray((RATE * 0.9).toInt())
-        bell(1318.5, 0.9, 5.0, 0.32, d, 0)           // E6
-        bell(1975.5, 0.8, 6.5, 0.14, d, (RATE * 0.06).toInt()) // B6, a little sparkle on top
+    // A two-octave pentatonic scale, so any step sounds pleasant next to the others (E5 up to A6 is noticeably higher each time).
+    private val scale = doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.7, 1318.5, 1568.0, 1760.0)
+
+    /**
+     * The chime for the Nth checked treatment. Morning climbs from the lowest note to the highest,
+     * evening starts on the highest and sinks to the lowest. The very last treatment plays the celebration instead.
+     * doneBefore = how many were already done, total = how many there are.
+     */
+    fun step(doneBefore: Int, total: Int, morning: Boolean) {
+        if (total <= 0) return
+        if (doneBefore >= total - 1) { celebrate(morning); return }
+        val steps = total - 1 // single chimes before the final celebration
+        val pos = if (steps <= 1) 0 else Math.round(doneBefore * (scale.size - 1).toDouble() / (steps - 1)).toInt()
+        val idx = if (morning) pos else scale.size - 1 - pos
+        val f = scale[idx.coerceIn(0, scale.size - 1)]
+        val d = DoubleArray((RATE * 1.0).toInt())
+        bell(f, 1.0, 4.5, 0.34, d, 0)
+        bell(f * 1.5, 0.7, 7.0, 0.1, d, (RATE * 0.03).toInt()) // a soft fifth above, for shine
         play(toShorts(d))
     }
 
-    /** A rising run of bells for the last treatment of the session. */
-    fun fanfare() {
-        val total = RATE * 2.6
-        val d = DoubleArray(total.toInt())
-        val step = (RATE * 0.13).toInt()
-        val run = listOf(659.25, 783.99, 1046.5, 1318.5)
-        run.forEachIndexed { i, f -> bell(f, 0.8, 5.0, 0.3, d, i * step) }
-        val at = run.size * step
-        listOf(1046.5, 1318.5, 1568.0, 2093.0).forEach { f -> bell(f, 2.0, 2.2, 0.2, d, at) }
+    /** Three bells (rising in the morning, falling at night) with a shower of tiny bells on top. */
+    fun celebrate(morning: Boolean) {
+        val d = DoubleArray((RATE * 3.2).toInt())
+        val notes = if (morning) listOf(1046.5, 1318.5, 1568.0) else listOf(1568.0, 1318.5, 1046.5)
+        val gap = (RATE * 0.19).toInt()
+        notes.forEachIndexed { i, f ->
+            bell(f, 2.6, 1.9, 0.3, d, i * gap)
+            bell(f * 2.0, 1.2, 4.0, 0.08, d, i * gap)
+        }
+        // the closing chord rings together
+        val at = notes.size * gap
+        notes.forEach { f -> bell(f, 2.4, 2.1, 0.14, d, at) }
+        // "rain shine": many tiny, quiet, very high bells scattered over about two seconds
+        val rnd = java.util.Random()
+        repeat(34) {
+            val t = 0.25 + rnd.nextDouble() * 2.0
+            val f = 2400.0 + rnd.nextDouble() * 3600.0
+            bell(f, 0.4, 13.0, 0.05 + rnd.nextDouble() * 0.07, d, (RATE * t).toInt())
+        }
         play(toShorts(d))
     }
 
@@ -88,8 +111,8 @@ object Sounds {
     }
 
     /** Feedback for a treatment checked from a widget, following the person's settings. */
-    fun widgetChecked(ctx: Context, last: Boolean) {
-        if (DisplayPrefs.flag(ctx, DisplayPrefs.SOUND)) if (last) fanfare() else chime()
-        if (DisplayPrefs.flag(ctx, DisplayPrefs.HAPTIC)) buzz(ctx, last)
+    fun widgetChecked(ctx: Context, doneBefore: Int, total: Int, morning: Boolean) {
+        if (DisplayPrefs.flag(ctx, DisplayPrefs.SOUND)) step(doneBefore, total, morning)
+        if (DisplayPrefs.flag(ctx, DisplayPrefs.HAPTIC)) buzz(ctx, doneBefore >= total - 1)
     }
 }

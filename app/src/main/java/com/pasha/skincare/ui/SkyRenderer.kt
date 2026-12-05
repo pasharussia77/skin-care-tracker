@@ -67,8 +67,8 @@ object SkyRenderer {
     private fun alpha(color: Int, a: Float): Int =
         ColorUtils.setAlphaComponent(color, (a.coerceIn(0f, 1f) * 255).toInt())
 
-    /** Highest sun position in the app (fraction of the height): just above the first row. */
-    const val APP_SUN_TOP = 0.18f
+    /** Highest sun position in the app (fraction of the height): top of the screen, sun disc touching the top edge. */
+    const val APP_SUN_TOP = 0.048f
 
     fun draw(canvas: Canvas, w: Float, h: Float, k: Int, n: Int, morning: Boolean, topFrac: Float = APP_SUN_TOP) {
         val t = progress(k, n)

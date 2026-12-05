@@ -392,7 +392,7 @@ private fun RoutinePage(
                 }
             }
         }
-        if (celebrate > 0) Fireworks(key = celebrate)
+        if (celebrate > 0) Fireworks(key = celebrate, morning = morning)
     }
 }
 
@@ -442,7 +442,7 @@ private class Confetti(val x: Float, val delay: Float, val speed: Float, val swa
  * while confetti rains down. About five seconds. Touches pass through.
  */
 @Composable
-fun Fireworks(key: Int) {
+fun Fireworks(key: Int, morning: Boolean) {
     val palette = remember {
         listOf(0xFFFFD166, 0xFFEF476F, 0xFF06D6A0, 0xFF4CC9F0, 0xFFFFFFFF, 0xFFD86B94, 0xFFB388FF, 0xFFFF9F1C).map { Color(it) }
     }
@@ -485,11 +485,7 @@ fun Fireworks(key: Int) {
         val reach = minOf(w, h) * 0.5f
         val burstLen = 0.26f
         val rocketLen = 0.07f
-        // soft flash of colour over the whole screen as each burst goes off
-        bursts.forEach { b ->
-            val flash = (t.value - b.delay) / 0.04f
-            if (flash in 0f..1f) drawRect(b.sparks[0].color.copy(alpha = 0.10f * (1f - flash)))
-        }
+        val smoke = if (morning) Color(0xFFB8607F) else Color.White
         bursts.forEach { b ->
             val cx = b.x * w
             val cy = b.y * h
@@ -499,6 +495,28 @@ fun Fireworks(key: Int) {
                 val ry = h - (h - cy) * r
                 drawLine(Color.White.copy(alpha = 0.9f), Offset(cx, ry), Offset(cx, ry + 46f * density * (1f - r * 0.4f)), strokeWidth = 3f * density)
                 drawCircle(Color(0xFFFFD166), radius = 4f * density, center = Offset(cx, ry))
+            }
+            // a thin line of smoke left behind the rocket, drifting and fading
+            val sm = (t.value - (b.delay - rocketLen)) / (rocketLen + 0.36f)
+            if (sm in 0f..1f) {
+                val top = if (r >= 1f) cy else h - (h - cy) * r.coerceIn(0f, 1f)
+                for (q in 0..14) {
+                    val f = q / 14f
+                    val py = h - (h - top) * f
+                    val px = cx + kotlin.math.sin(f * 7f + b.x * 9f) * 9f * density * (1f + sm * 1.5f)
+                    drawCircle(smoke.copy(alpha = 0.20f * (1f - sm) * (0.4f + f * 0.6f)), radius = (2.5f + sm * 7f) * density, center = Offset(px, py))
+                }
+            }
+            // a soft cloud of smoke where the burst went off
+            if (t.value > b.delay) {
+                val sc = ((t.value - b.delay) / 0.4f).coerceIn(0f, 1f)
+                for (q in 0..5) {
+                    val ang = q * 1.05f + b.x * 6f
+                    drawCircle(
+                        smoke.copy(alpha = 0.16f * (1f - sc)), radius = (18f + 26f * sc) * density,
+                        center = Offset(cx + kotlin.math.cos(ang) * 24f * density * sc, cy + kotlin.math.sin(ang) * 18f * density * sc - 10f * density * sc),
+                    )
+                }
             }
             val u = (t.value - b.delay) / burstLen
             if (u in 0f..1f) {

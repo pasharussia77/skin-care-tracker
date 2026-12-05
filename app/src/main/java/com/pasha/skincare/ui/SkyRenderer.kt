@@ -42,10 +42,12 @@ object SkyRenderer {
     /** Top and bottom sky colours. */
     fun skyColors(k: Int, n: Int, morning: Boolean): Pair<Int, Int> {
         val t = progress(k, n)
+        // Each step moves the colours by the same amount all the way to the end, so the last screen is
+        // clearly the lightest (morning) or darkest (evening) and never repeats the one before it.
         return if (morning) {
-            ramp(MORNING_STOPS, t - 0.22f) to ramp(MORNING_STOPS, t + 0.08f)
+            ramp(MORNING_STOPS, -0.22f + t * 1.22f) to ramp(MORNING_STOPS, 0.08f + t * 0.92f)
         } else {
-            ramp(NIGHT_STOPS, t + 0.22f) to ramp(NIGHT_STOPS, t - 0.05f)
+            ramp(NIGHT_STOPS, 0.22f + t * 0.78f) to ramp(NIGHT_STOPS, t * 0.95f)
         }
     }
 

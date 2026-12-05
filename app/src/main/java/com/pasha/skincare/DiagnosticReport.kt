@@ -41,6 +41,10 @@ object DiagnosticReport {
         line("Routine assignments (all time): ${dao.assignmentCount()}  Daily records: ${dao.recordCount()}")
         val course = dao.activeCourseOnce()
         line("Active course: " + (course?.let { "${it.name}, start ${it.startDate}, ${it.durationDays} days" } ?: "none"))
+        dao.allCoursesOnce().forEach { line("  course #${it.id}: ${it.name}, start ${it.startDate}, ${it.durationDays} days, ${it.status}") }
+        line("Notes: ${dao.allNotesOnce().size}")
+        line("Active windows: Morning ${ActiveWindows.label(MORNING)}, Evening ${ActiveWindows.label(EVENING)}")
+        line("Reminders: on open=${Reminders.notifyOnStart(ctx)}, before close=${Reminders.notifyBeforeEnd(ctx)}, lead ${Reminders.leadMinutes(ctx)} min, permission granted=${Reminders.permissionGranted(ctx)}")
         line()
 
         line("== TODAY'S ROUTINES (${LocalDate.now()}) ==")

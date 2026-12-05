@@ -129,13 +129,14 @@ object SkyRenderer {
             val cut = Path().apply { addCircle(mx + mr * 0.55f, my - mr * 0.35f, mr * 0.92f, Path.Direction.CW) }
             crescent.op(cut, Path.Op.DIFFERENCE)
             p.shader = RadialGradient(
-                mx, my, mr * 4.4f,
-                alpha(0xFFFFF3DC.toInt(), 0.30f * moonAlpha), alpha(0xFFFFF3DC.toInt(), 0f),
+                mx, my, mr * (if (morning) 3f else 4.4f),
+                alpha(0xFFFFF3DC.toInt(), (if (morning) 0.18f else 0.30f) * moonAlpha), alpha(0xFFFFF3DC.toInt(), 0f),
                 Shader.TileMode.CLAMP,
             )
-            canvas.drawCircle(mx, my, mr * 4.4f, p)
+            canvas.drawCircle(mx, my, mr * (if (morning) 3f else 4.4f), p)
             p.shader = null
-            p.color = alpha(0xFFE9DDC8.toInt(), 0.72f * moonAlpha) // dimmer, softer cream
+            // night: dimmer, softer cream; morning keeps its earlier look
+            p.color = if (morning) alpha(soft(0xFFFFF3DC.toInt()), moonAlpha) else alpha(0xFFE9DDC8.toInt(), 0.72f * moonAlpha)
             canvas.drawPath(crescent, p)
         }
 

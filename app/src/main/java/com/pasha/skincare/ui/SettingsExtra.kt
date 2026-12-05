@@ -503,6 +503,7 @@ internal fun DisplayScreen(back: () -> Unit) {
         Text("Notes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
         Option(com.pasha.skincare.DisplayPrefs.NOTE_PREVIEW, "Show today's note under the treatment on the Routine screen")
         Text("Widgets", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        Option(com.pasha.skincare.DisplayPrefs.WIDGET_ANIM, "Play a short firework animation when the last treatment is done", false)
         Option(com.pasha.skincare.DisplayPrefs.WIDGET_NOTES, "Show the note button on each row", true)
         Option(com.pasha.skincare.DisplayPrefs.WIDGET_DAY, "Show the day of the course", true)
         Option(com.pasha.skincare.DisplayPrefs.WIDGET_COUNT, "Show how many treatments are done", true)

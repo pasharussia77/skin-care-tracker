@@ -89,6 +89,7 @@ object DisplayPrefs {
     const val WIDGET_DAY = "widget_day"
     const val WIDGET_COUNT = "widget_count"
     const val WEEK_STRIP = "week_strip"
+    const val WIDGET_ANIM = "widget_anim"
 
     fun soundVolume(ctx: Context): Float = prefs(ctx).getFloat("sound_volume", 0.5f)
     fun setSoundVolume(ctx: Context, v: Float) { prefs(ctx).edit().putFloat("sound_volume", v).apply() }

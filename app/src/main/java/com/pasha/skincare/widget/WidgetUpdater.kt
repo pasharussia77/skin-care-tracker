@@ -79,6 +79,47 @@ object WidgetUpdater {
         scheduleNextBoundary(ctx)
     }
 
+    /**
+     * A short flip-book of the celebration: only the background picture is swapped, about nine times a second.
+     * The widget system decides how smoothly this shows, so it can look a little choppy.
+     */
+    suspend fun playCelebration(ctx: Context, session: String) {
+        if (!DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_ANIM)) return
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val cls = if (session == MORNING) MorningWidgetProvider::class.java else EveningWidgetProvider::class.java
+        val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+        if (ids.isEmpty()) return
+        val morning = session == MORNING
+        val density = ctx.resources.displayMetrics.density
+        val today = LocalDate.now().toString()
+        val frames = 20
+        for (f in 1..frames) {
+            val p = f / frames.toFloat()
+            for (id in ids) {
+                try {
+                    val opts = mgr.getAppWidgetOptions(id)
+                    val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 300
+                    val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 500
+                    var w = (wDp * density).toInt()
+                    var h = (hDp * density).toInt()
+                    val sc = min(1f, 480f / max(w, h)) // small frames keep each update light
+                    w = max(100, (w * sc).toInt())
+                    h = max(100, (h * sc).toInt())
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(bmp)
+                    SkyRenderer.draw(c, w.toFloat(), h.toFloat(), 1, 1, morning) // finished sky (all done)
+                    Sparkles.draw(c, w.toFloat(), h.toFloat(), density * sc, today, morning, p)
+                    val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
+                    rv.setImageViewBitmap(R.id.bg, bmp)
+                    mgr.partiallyUpdateAppWidget(id, rv)
+                } catch (e: Exception) {
+                    AppLog.e("Widget", "animation frame failed", e)
+                }
+            }
+            kotlinx.coroutines.delay(110)
+        }
+    }
+
     fun isUnlocked(ctx: Context, session: String): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("unlock_$session", null) ==
             LocalDate.now().toString()
@@ -289,6 +330,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val session = intent.getStringExtra("session")
+                var celebrate = false
                 when (intent.action) {
                     ACTION_TOGGLE -> {
                         val index = intent.getIntExtra("index", -1)
@@ -302,7 +344,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 val item = ui.items.getOrNull(index)
                                 if (item != null) {
                                     RoutineRepo.toggle(dao, session, item.treatmentId, today)
-                                    if (!item.done) com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
+                                    if (!item.done) {
+                                        com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
+                                        if (ui.items.count { !it.done } == 1) celebrate = true
+                                    }
                                 }
                             }
                         }
@@ -314,6 +359,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     else -> AppLog.i("Widget", "Refresh: ${intent.action}")
                 }
                 WidgetUpdater.updateAllNow(app)
+                if (celebrate && session != null) {
+                    WidgetUpdater.playCelebration(app, session)
+                    WidgetUpdater.updateAllNow(app) // back to the crisp, full-size finished picture
+                }
             } catch (e: Exception) {
                 AppLog.e("Widget", "Action ${intent.action} failed", e)
             } finally {
@@ -326,9 +375,12 @@ class WidgetActionReceiver : BroadcastReceiver() {
 /**
  * Decoration for the widget once everything is done: firework bursts drawn as rays, sparkles and thin smoke lines.
  * It never tints the sky itself, so the background keeps its lightest (morning) or darkest (evening) colour.
+ * p runs from 0 to 1: rockets of smoke climb, bursts open, sparkles pop in. At p = 1 it is the finished picture.
  */
 object Sparkles {
-    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean) {
+    private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
+
+    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean, p: Float = 1f) {
         val rnd = java.util.Random(seedText.hashCode().toLong())
         val colors = if (morning)
             intArrayOf(0xFFD86B94.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFB444.toInt(), 0xFF06C28F.toInt(), 0xFFB388FF.toInt(), 0xFF4CA6F0.toInt())
@@ -337,24 +389,30 @@ object Sparkles {
         val smoke = if (morning) 0xFFB8607F.toInt() else 0xFFFFFFFF.toInt()
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val base = minOf(w, h)
-
-        // thin smoke lines rising to each burst
         val centres = listOf(0.18f to 0.30f, 0.80f to 0.24f, 0.50f to 0.46f, 0.92f to 0.62f, 0.07f to 0.66f)
+
+        // thin smoke lines rising to each burst, drawn progressively
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        centres.forEach { (fx, fy) ->
+        centres.forEachIndexed { i, (fx, fy) ->
             val x = fx * w
             val y = fy * h
-            val path = android.graphics.Path()
-            path.moveTo(x + (rnd.nextFloat() - 0.5f) * 20f * density, h)
-            path.cubicTo(x - 16f * density, h * 0.8f, x + 18f * density, (h + y) / 2f, x, y)
-            paint.strokeWidth = 2.2f * density
-            paint.color = smoke
-            paint.alpha = 70
-            canvas.drawPath(path, paint)
-            paint.strokeWidth = 5f * density
-            paint.alpha = 26
-            canvas.drawPath(path, paint)
+            val full = android.graphics.Path()
+            full.moveTo(x + (rnd.nextFloat() - 0.5f) * 20f * density, h)
+            full.cubicTo(x - 16f * density, h * 0.8f, x + 18f * density, (h + y) / 2f, x, y)
+            val rp = clamp01((p - i * 0.1f) / 0.3f)
+            if (rp > 0f) {
+                val seg = android.graphics.Path()
+                val pm = android.graphics.PathMeasure(full, false)
+                pm.getSegment(0f, pm.length * rp, seg, true)
+                paint.strokeWidth = 2.2f * density
+                paint.color = smoke
+                paint.alpha = 70
+                canvas.drawPath(seg, paint)
+                paint.strokeWidth = 5f * density
+                paint.alpha = 26
+                canvas.drawPath(seg, paint)
+            }
         }
 
         // bursts: rays with a bright dot at the tip
@@ -365,10 +423,14 @@ object Sparkles {
             val col = colors[(bi + rnd.nextInt(2)) % colors.size]
             val col2 = colors[(bi * 2 + 3) % colors.size]
             val rays = 18
+            val bp = clamp01((p - bi * 0.1f - 0.2f) / 0.4f)
+            val ease = 1f - (1f - bp) * (1f - bp)
             for (j in 0 until rays) {
                 val a = j * 6.2832f / rays + rnd.nextFloat() * 0.1f
                 val inner = r * 0.3f
-                val outer = r * (0.75f + rnd.nextFloat() * 0.3f)
+                val outerFull = r * (0.75f + rnd.nextFloat() * 0.3f)
+                if (bp <= 0f) continue
+                val outer = inner + (outerFull - inner) * ease
                 val c = if (j % 2 == 0) col else col2
                 paint.style = android.graphics.Paint.Style.STROKE
                 paint.strokeWidth = 1.8f * density
@@ -378,28 +440,35 @@ object Sparkles {
                 paint.style = android.graphics.Paint.Style.FILL
                 canvas.drawCircle(cx + kotlin.math.cos(a) * outer * 1.08f, cy + kotlin.math.sin(a) * outer * 1.08f, 2.4f * density, paint)
             }
-            paint.style = android.graphics.Paint.Style.FILL
-            paint.color = 0xFFFFFFFF.toInt()
-            paint.alpha = 230
-            canvas.drawCircle(cx, cy, 3f * density, paint)
+            if (bp > 0f) {
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = 0xFFFFFFFF.toInt()
+                paint.alpha = 230
+                canvas.drawCircle(cx, cy, 3f * density * (1f + (1f - bp) * 3f), paint)
+            }
         }
 
-        // four-pointed sparkles scattered around
+        // four-pointed sparkles popping in around
         val path = android.graphics.Path()
         paint.style = android.graphics.Paint.Style.FILL
-        repeat(22) {
+        repeat(22) { n ->
             val cx = rnd.nextFloat() * w
             val cy = rnd.nextFloat() * h
-            val r = (3f + rnd.nextFloat() * 7f) * density
+            val rFull = (3f + rnd.nextFloat() * 7f) * density
             paint.color = colors[rnd.nextInt(colors.size)]
             paint.alpha = 170 + rnd.nextInt(80)
-            path.reset()
-            path.moveTo(cx, cy - r)
-            path.quadTo(cx, cy, cx + r, cy)
-            path.quadTo(cx, cy, cx, cy + r)
-            path.quadTo(cx, cy, cx - r, cy)
-            path.quadTo(cx, cy, cx, cy - r)
-            canvas.drawPath(path, paint)
+            val sp = clamp01((p - 0.15f - (n % 11) * 0.05f) / 0.2f)
+            if (sp > 0f) {
+                // a little overshoot so they pop
+                val r = rFull * (sp + 0.5f * kotlin.math.sin(sp * 3.1416f) * (1f - sp))
+                path.reset()
+                path.moveTo(cx, cy - r)
+                path.quadTo(cx, cy, cx + r, cy)
+                path.quadTo(cx, cy, cx, cy + r)
+                path.quadTo(cx, cy, cx - r, cy)
+                path.quadTo(cx, cy, cx, cy - r)
+                canvas.drawPath(path, paint)
+            }
         }
     }
 }

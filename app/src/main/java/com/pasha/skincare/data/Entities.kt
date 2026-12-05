@@ -1,0 +1,86 @@
+package com.pasha.skincare.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// ---- Definitions (what things ARE) ----
+
+@Entity
+data class BodyPart(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val icon: String,
+    val sortOrder: Int = 0,
+    val archived: Boolean = false,
+)
+
+@Entity
+data class Product(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val photoPath: String? = null,
+    val description: String? = null,
+    val archived: Boolean = false,
+)
+
+@Entity
+data class Treatment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bodyPartId: Long,
+    val productId: Long,
+    val procedure: String,
+    val name: String? = null,
+    val archived: Boolean = false,
+)
+
+@Entity
+data class Course(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val startDate: String, // ISO yyyy-MM-dd
+    val durationDays: Int,
+    val pauseExtends: Boolean = true,
+    val status: String = "ACTIVE", // ACTIVE or COMPLETED
+)
+
+// ---- Routine assignments (WHEN a treatment is scheduled) ----
+// validFrom/validTo make assignments time-ranged, so removing a treatment on day 20
+// never erases days 1-19.
+
+@Entity
+data class Assignment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val session: String, // MORNING or EVENING
+    val treatmentId: Long,
+    val position: Int,
+    val validFrom: String,
+    val validTo: String? = null,
+)
+
+// ---- Daily records (what actually HAPPENED) ----
+// Each record keeps its own copy of the names and instructions that applied that day.
+
+@Entity(indices = [Index(value = ["date", "session", "treatmentId"], unique = true)])
+data class DailyRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val date: String,
+    val session: String,
+    val treatmentId: Long,
+    val completed: Boolean,
+    val completedAt: Long? = null,
+    val bodyPartName: String,
+    val bodyPartIcon: String,
+    val productName: String,
+    val procedure: String,
+    val treatmentName: String? = null,
+)
+
+@Entity
+data class ChangeLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val text: String,
+)

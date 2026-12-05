@@ -1,0 +1,141 @@
+package com.pasha.skincare.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AppDao {
+    // Body parts
+    @Query("SELECT * FROM BodyPart WHERE archived = 0 ORDER BY sortOrder, id")
+    fun bodyParts(): Flow<List<BodyPart>>
+
+    @Query("SELECT * FROM BodyPart")
+    fun allBodyParts(): Flow<List<BodyPart>>
+
+    @Query("SELECT * FROM BodyPart WHERE id = :id")
+    suspend fun bodyPartById(id: Long): BodyPart?
+
+    @Query("SELECT COUNT(*) FROM BodyPart")
+    suspend fun bodyPartCount(): Int
+
+    @Insert
+    suspend fun insertBodyPart(b: BodyPart): Long
+
+    // Products
+    @Query("SELECT * FROM Product WHERE archived = 0 ORDER BY name COLLATE NOCASE")
+    fun products(): Flow<List<Product>>
+
+    @Query("SELECT * FROM Product")
+    fun allProducts(): Flow<List<Product>>
+
+    @Query("SELECT * FROM Product WHERE id = :id")
+    suspend fun productById(id: Long): Product?
+
+    @Insert
+    suspend fun insertProduct(p: Product): Long
+
+    @Update
+    suspend fun updateProduct(p: Product)
+
+    // Treatments
+    @Query("SELECT * FROM Treatment WHERE archived = 0 ORDER BY id")
+    fun treatments(): Flow<List<Treatment>>
+
+    @Query("SELECT * FROM Treatment")
+    fun allTreatments(): Flow<List<Treatment>>
+
+    @Query("SELECT * FROM Treatment WHERE id = :id")
+    suspend fun treatmentById(id: Long): Treatment?
+
+    @Insert
+    suspend fun insertTreatment(t: Treatment): Long
+
+    @Update
+    suspend fun updateTreatment(t: Treatment)
+
+    // Course
+    @Query("SELECT * FROM Course WHERE status = 'ACTIVE' ORDER BY id DESC LIMIT 1")
+    fun activeCourse(): Flow<Course?>
+
+    @Query("SELECT * FROM Course WHERE status = 'ACTIVE' ORDER BY id DESC LIMIT 1")
+    suspend fun activeCourseOnce(): Course?
+
+    @Query("SELECT COUNT(*) FROM Course")
+    suspend fun courseCount(): Int
+
+    @Insert
+    suspend fun insertCourse(c: Course): Long
+
+    @Update
+    suspend fun updateCourse(c: Course)
+
+    // Assignments
+    @Query(
+        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session " +
+            "AND validFrom <= :date AND (validTo IS NULL OR validTo >= :date) ORDER BY position, id"
+    )
+    fun assignmentsOn(courseId: Long, session: String, date: String): Flow<List<Assignment>>
+
+    @Query(
+        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session " +
+            "AND validFrom <= :date AND (validTo IS NULL OR validTo >= :date) ORDER BY position, id"
+    )
+    suspend fun assignmentsOnOnce(courseId: Long, session: String, date: String): List<Assignment>
+
+    @Insert
+    suspend fun insertAssignment(a: Assignment): Long
+
+    @Query("UPDATE Assignment SET validTo = :validTo WHERE id = :id")
+    suspend fun closeAssignment(id: Long, validTo: String)
+
+    @Query("UPDATE Assignment SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Int)
+
+    // Daily records
+    @Query("SELECT * FROM DailyRecord WHERE date = :date AND session = :session")
+    fun records(date: String, session: String): Flow<List<DailyRecord>>
+
+    @Query("SELECT * FROM DailyRecord WHERE date = :date AND session = :session AND treatmentId = :treatmentId LIMIT 1")
+    suspend fun record(date: String, session: String, treatmentId: Long): DailyRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecord(r: DailyRecord): Long
+
+    // Change log
+    @Insert
+    suspend fun insertLog(l: ChangeLog)
+}
+
+@Database(
+    entities = [
+        BodyPart::class, Product::class, Treatment::class, Course::class,
+        Assignment::class, DailyRecord::class, ChangeLog::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+abstract class AppDb : RoomDatabase() {
+    abstract fun dao(): AppDao
+
+    companion object {
+        @Volatile
+        private var instance: AppDb? = null
+
+        fun get(context: Context): AppDb =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDb::class.java,
+                    "skincare.db",
+                ).build().also { instance = it }
+            }
+    }
+}

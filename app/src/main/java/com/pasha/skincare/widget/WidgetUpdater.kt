@@ -17,6 +17,8 @@ import com.pasha.skincare.ActiveWindows
 import com.pasha.skincare.AppLog
 import com.pasha.skincare.EVENING
 import com.pasha.skincare.MORNING
+import com.pasha.skincare.DisplayPrefs
+import com.pasha.skincare.Photos
 import com.pasha.skincare.R
 import com.pasha.skincare.RoutineRepo
 import com.pasha.skincare.RoutineUi
@@ -133,6 +135,7 @@ object WidgetUpdater {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
 
+        val showPhotos = DisplayPrefs.showPhotos(ctx)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
         rv.setImageViewBitmap(R.id.bg, bitmap)
 
@@ -200,6 +203,16 @@ object WidgetUpdater {
             row.setTextColor(R.id.row_sub, ink)
             row.setImageViewResource(R.id.row_check, if (item.done) checkOn else checkOff)
             row.setOnClickPendingIntent(R.id.row_root, actionIntent(ctx, ACTION_TOGGLE, session, index))
+            val photoName = item.photo
+            val thumb = if (showPhotos && photoName != null) {
+                Photos.load(ctx, photoName, 160)?.let { Photos.circle(it, 96) }
+            } else null
+            if (thumb != null) {
+                row.setViewVisibility(R.id.row_photo, View.VISIBLE)
+                row.setImageViewBitmap(R.id.row_photo, thumb)
+            } else {
+                row.setViewVisibility(R.id.row_photo, View.GONE)
+            }
             row.setImageViewResource(R.id.row_note, if (item.treatmentId in noted) R.drawable.ic_note_on else R.drawable.ic_note_off)
             row.setInt(R.id.row_note, "setColorFilter", ink)
             row.setOnClickPendingIntent(

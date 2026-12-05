@@ -19,7 +19,7 @@ import kotlin.math.max
  */
 object SkyRenderer {
     val MORNING_STOPS = intArrayOf(
-        0xFFF4B8CB.toInt(), 0xFFFAD0DC.toInt(), 0xFFFFE3DD.toInt(), 0xFFFFF0E4.toInt(), 0xFFFFFBF4.toInt(),
+        0xFFF4B8CB.toInt(), 0xFFFBDCE6.toInt(), 0xFFFFEEEA.toInt(), 0xFFFFF8F2.toInt(), 0xFFFFFEFB.toInt(),
     )
     val NIGHT_STOPS = intArrayOf(
         0xFFF3F8FF.toInt(), 0xFFDDEBFF.toInt(), 0xFF9EC1F2.toInt(), 0xFF5E8BD6.toInt(), 0xFF33559E.toInt(),

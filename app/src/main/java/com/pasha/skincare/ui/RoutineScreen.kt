@@ -47,6 +47,7 @@ import com.pasha.skincare.MORNING
 
 @Composable
 fun RoutineScreen(vm: AppViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val ui by vm.routine.collectAsStateWithLifecycle()
     val morning = ui.session == MORNING
     val n = ui.items.size
@@ -59,6 +60,7 @@ fun RoutineScreen(vm: AppViewModel) {
     val course by vm.course.collectAsStateWithLifecycle()
     val today = LocalDate.now().toString()
     var noteFor by remember { mutableStateOf<RoutineItem?>(null) }
+    val showPhotos = remember { com.pasha.skincare.DisplayPrefs.showPhotos(context) }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
@@ -142,6 +144,12 @@ fun RoutineScreen(vm: AppViewModel) {
                                     item.subtitle, color = ink.copy(alpha = 0.8f), fontSize = 12.sp,
                                     maxLines = 2,
                                 )
+                            }
+                            if (showPhotos && item.photo != null) {
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape).border(BorderStroke(1.dp, ink.copy(alpha = 0.5f)), CircleShape),
+                                ) { PhotoThumb(item.photo, 44.dp) }
+                                Box(Modifier.width(6.dp))
                             }
                             val hasNote = notes.any { it.date == today && it.session == ui.session && it.treatmentId == item.treatmentId }
                             Box(

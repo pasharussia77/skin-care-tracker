@@ -35,6 +35,7 @@ data class RoutineItem(
     val title: String,
     val subtitle: String,
     val done: Boolean,
+    val photo: String? = null,
 )
 
 data class RoutineUi(
@@ -174,16 +175,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addProduct(name: String, description: String) {
+    fun addProduct(name: String, description: String, photo: String? = null) {
         viewModelScope.launch {
-            dao.insertProduct(Product(name = name.trim(), description = description.trim().ifBlank { null }))
+            dao.insertProduct(Product(name = name.trim(), description = description.trim().ifBlank { null }, photoPath = photo))
             log("Added medicine/product: ${name.trim()}")
         }
     }
 
-    fun updateProduct(p: Product, name: String, description: String) {
+    fun updateProduct(p: Product, name: String, description: String, photo: String? = p.photoPath) {
         viewModelScope.launch {
-            dao.updateProduct(p.copy(name = name.trim(), description = description.trim().ifBlank { null }))
+            if (p.photoPath != null && p.photoPath != photo) Photos.delete(getApplication(), p.photoPath)
+            dao.updateProduct(p.copy(name = name.trim(), description = description.trim().ifBlank { null }, photoPath = photo))
             log("Edited medicine/product: ${name.trim()}")
         }
     }

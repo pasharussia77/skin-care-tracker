@@ -12,6 +12,7 @@ data class DayItem(
     val title: String,
     val subtitle: String,
     val done: Boolean,
+    val photo: String? = null,
 )
 
 enum class DayStatus { COMPLETE, PARTIAL, MISSED, FUTURE, TODAY, NONE }
@@ -42,6 +43,8 @@ object History {
                 subtitle = listOfNotNull(rec.bodyPartName.takeIf { it.isNotBlank() }, rec.procedure.takeIf { it.isNotBlank() })
                     .joinToString(" · "),
                 done = rec.completed,
+                photo = treatments.firstOrNull { it.id == a.treatmentId }
+                    ?.let { t -> products.firstOrNull { it.id == t.productId }?.photoPath },
             )
         } else {
             val t = treatments.firstOrNull { it.id == a.treatmentId } ?: return@mapNotNull null
@@ -53,6 +56,7 @@ object History {
                 title = t.name?.takeIf { it.isNotBlank() } ?: (product?.name ?: "Treatment"),
                 subtitle = listOfNotNull(part?.name, t.procedure.takeIf { it.isNotBlank() }).joinToString(" · "),
                 done = false,
+                photo = product?.photoPath,
             )
         }
     }

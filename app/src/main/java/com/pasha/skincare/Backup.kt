@@ -38,13 +38,22 @@ object Backup {
                 for (k in listOf("morning_start", "morning_end", "evening_start", "evening_end", "notify_lead")) {
                     if (prefs.contains(k)) put(k, prefs.getInt(k, 0))
                 }
-                for (k in listOf("notify_start", "notify_end")) {
+                for (k in listOf("notify_start", "notify_end", "show_photos")) {
                     if (prefs.contains(k)) put(k, prefs.getBoolean(k, true))
                 }
             },
         )
         o.put("bodyParts", JSONArray().also { a -> dao.allBodyPartsOnce().forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon).put("sortOrder", it.sortOrder).put("archived", it.archived)) } })
         o.put("products", JSONArray().also { a -> dao.allProductsOnce().forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("photoPath", it.photoPath ?: JSONObject.NULL).put("description", it.description ?: JSONObject.NULL).put("archived", it.archived)) } })
+        o.put(
+            "photos",
+            JSONObject().also { ph ->
+                dao.allProductsOnce().mapNotNull { it.photoPath }.distinct().forEach { name ->
+                    val f = Photos.file(ctx, name)
+                    if (f.exists()) ph.put(name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+                }
+            },
+        )
         o.put("treatments", JSONArray().also { a -> dao.allTreatmentsOnce().forEach { a.put(JSONObject().put("id", it.id).put("bodyPartId", it.bodyPartId).put("productId", it.productId).put("procedure", it.procedure).put("name", it.name ?: JSONObject.NULL).put("archived", it.archived)) } })
         o.put("courses", JSONArray().also { a -> dao.allCoursesOnce().forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("startDate", it.startDate).put("durationDays", it.durationDays).put("pauseExtends", it.pauseExtends).put("status", it.status)) } })
         o.put("assignments", JSONArray().also { a -> dao.allAssignmentsOnce().forEach { a.put(JSONObject().put("id", it.id).put("courseId", it.courseId).put("session", it.session).put("treatmentId", it.treatmentId).put("position", it.position).put("validFrom", it.validFrom).put("validTo", it.validTo ?: JSONObject.NULL)) } })
@@ -83,6 +92,7 @@ object Backup {
             AppLog.e("Backup", "Could not keep a safety copy before restore", e)
         }
 
+        val photos = o.optJSONObject("photos")
         val db = AppDb.get(ctx)
         db.clearAllTables()
         val dao = db.dao()
@@ -97,10 +107,19 @@ object Backup {
             dao.restoreLogs(logs)
         }
 
+        if (photos != null) {
+            photos.keys().forEach { name ->
+                try {
+                    Photos.file(ctx, name).writeBytes(android.util.Base64.decode(photos.getString(name), android.util.Base64.DEFAULT))
+                } catch (e: Exception) {
+                    AppLog.e("Backup", "Could not restore photo $name", e)
+                }
+            }
+        }
         o.optJSONObject("settings")?.let { s ->
             val e = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             for (k in listOf("morning_start", "morning_end", "evening_start", "evening_end", "notify_lead")) if (s.has(k)) e.putInt(k, s.getInt(k))
-            for (k in listOf("notify_start", "notify_end")) if (s.has(k)) e.putBoolean(k, s.getBoolean(k))
+            for (k in listOf("notify_start", "notify_end", "show_photos")) if (s.has(k)) e.putBoolean(k, s.getBoolean(k))
             e.apply()
         }
         WidgetUpdater.updateAll(ctx)

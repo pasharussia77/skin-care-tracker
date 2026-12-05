@@ -1,7 +1,16 @@
 package com.pasha.skincare.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.pasha.skincare.Photos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.height
@@ -88,6 +97,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "diagnostics" -> DiagnosticsScreen(vm) { screen = "home" }
             "previous" -> PreviousCoursesScreen(vm) { screen = "home" }
             "windows" -> WindowsScreen { screen = "home" }
+            "display" -> DisplayScreen { screen = "home" }
             "notifications" -> NotificationsScreen { screen = "home" }
             "backup" -> BackupScreen { screen = "home" }
             "export" -> ExportScreen { screen = "home" }
@@ -129,6 +139,7 @@ private fun SettingsHome(open: (String) -> Unit) {
             "Application preferences",
             listOf(
                 "windows" to "Active time windows",
+                "display" to "Routine display",
                 "notifications" to "Notifications",
                 "backup" to "Backup and recovery",
                 "export" to "Export to PDF",
@@ -242,9 +253,12 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
     Header("Medicines and Products", back) { TextButton(onClick = { adding = true }) { Text("+ Add") } }
     LazyColumn(Modifier.padding(horizontal = 16.dp)) {
         items(products, key = { it.id }) { p: Product ->
-            Column(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 12.dp)) {
-                Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                if (!p.description.isNullOrBlank()) Text(p.description, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                p.photoPath?.let { PhotoThumb(it, 48.dp); Box(Modifier.padding(end = 12.dp)) }
+                Column {
+                    Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (!p.description.isNullOrBlank()) Text(p.description, fontSize = 13.sp)
+                }
             }
             HorizontalDivider()
         }
@@ -263,15 +277,51 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
         val current = editing
         var name by remember(current) { mutableStateOf(current?.name ?: "") }
         var desc by remember(current) { mutableStateOf(current?.description ?: "") }
+        var photo by remember(current) { mutableStateOf(current?.photoPath) }
+        var cropSource by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val camFile = remember { java.io.File(ctx.cacheDir, "photos/capture.jpg") }
+        val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) scope.launch { cropSource = withContext(Dispatchers.IO) { Photos.decodeFile(camFile, 1600) } }
+        }
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) scope.launch { cropSource = withContext(Dispatchers.IO) { Photos.decodeUri(ctx, uri, 1600) } }
+        }
         val close = { adding = false; editing = null }
+        // A picture chosen in this dialog but not saved is thrown away on cancel.
+        val cancel = {
+            val p = photo
+            if (p != null && p != current?.photoPath) Photos.delete(ctx, p)
+            close()
+        }
         AlertDialog(
-            onDismissRequest = close,
+            onDismissRequest = cancel,
             title = { Text(if (current == null) "New medicine or product" else "Edit medicine or product") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(desc, { desc = it }, label = { Text("Description (optional)") })
-                    Text("Photos come in a later step.", fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        photo?.let { PhotoThumb(it, 84.dp) }
+                        Column {
+                            OutlinedButton(onClick = {
+                                camFile.parentFile?.mkdirs()
+                                camFile.delete()
+                                take.launch(androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", camFile))
+                            }) { Text("Take photo") }
+                            OutlinedButton(onClick = {
+                                pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }) { Text("Choose from gallery") }
+                            if (photo != null) {
+                                TextButton(onClick = {
+                                    val p = photo
+                                    if (p != null && p != current?.photoPath) Photos.delete(ctx, p)
+                                    photo = null
+                                }) { Text("Remove photo") }
+                            }
+                        }
+                    }
                     if (current != null) DeleteButton { deleting = current; close() }
                 }
             },
@@ -279,13 +329,26 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
                 TextButton(
                     enabled = name.isNotBlank(),
                     onClick = {
-                        if (current == null) vm.addProduct(name, desc) else vm.updateProduct(current, name, desc)
+                        if (current == null) vm.addProduct(name, desc, photo) else vm.updateProduct(current, name, desc, photo)
                         close()
                     },
                 ) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
         )
+        cropSource?.let { src ->
+            CropDialog(
+                source = src,
+                onDone = { cropped ->
+                    val old = photo
+                    if (old != null && old != current?.photoPath) Photos.delete(ctx, old)
+                    photo = Photos.save(ctx, cropped)
+                    camFile.delete()
+                    cropSource = null
+                },
+                onCancel = { cropSource = null },
+            )
+        }
     }
 }
 

@@ -443,3 +443,26 @@ internal fun PreviousCoursesScreen(vm: AppViewModel, back: () -> Unit) {
         }
     }
 }
+
+// ---- Routine display ----
+
+@Composable
+internal fun DisplayScreen(back: () -> Unit) {
+    val context = LocalContext.current
+    var photos by remember { mutableStateOf(com.pasha.skincare.DisplayPrefs.showPhotos(context)) }
+    Header("Routine display", back)
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Show medicine photos on treatment rows", Modifier.weight(1f))
+            Switch(checked = photos, onCheckedChange = {
+                photos = it
+                com.pasha.skincare.DisplayPrefs.setShowPhotos(context, it)
+                WidgetUpdater.updateAll(context)
+            })
+        }
+        Text(
+            "Applies to the Routine screen and the widgets. Add a photo to a medicine in Medicine and Products Library.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

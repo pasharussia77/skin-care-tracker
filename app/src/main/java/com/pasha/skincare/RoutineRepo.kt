@@ -36,6 +36,7 @@ object RoutineRepo {
                 title = t.name?.takeIf { it.isNotBlank() } ?: (product?.name ?: "Treatment"),
                 subtitle = listOfNotNull(part?.name, t.procedure.takeIf { it.isNotBlank() }).joinToString(" · "),
                 done = done,
+                photo = product?.photoPath,
             )
         }
         val day = (ChronoUnit.DAYS.between(LocalDate.parse(course.startDate), LocalDate.parse(date)) + 1).toInt()

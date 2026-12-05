@@ -59,6 +59,7 @@ object Backup {
         o.put("assignments", JSONArray().also { a -> dao.allAssignmentsOnce().forEach { a.put(JSONObject().put("id", it.id).put("courseId", it.courseId).put("session", it.session).put("treatmentId", it.treatmentId).put("position", it.position).put("validFrom", it.validFrom).put("validTo", it.validTo ?: JSONObject.NULL)) } })
         o.put("records", JSONArray().also { a -> dao.allRecordsOnce().forEach { a.put(JSONObject().put("id", it.id).put("courseId", it.courseId).put("date", it.date).put("session", it.session).put("treatmentId", it.treatmentId).put("completed", it.completed).put("completedAt", it.completedAt ?: JSONObject.NULL).put("bodyPartName", it.bodyPartName).put("bodyPartIcon", it.bodyPartIcon).put("productName", it.productName).put("procedure", it.procedure).put("treatmentName", it.treatmentName ?: JSONObject.NULL)) } })
         o.put("notes", JSONArray().also { a -> dao.allNotesOnce().forEach { a.put(JSONObject().put("id", it.id).put("courseId", it.courseId).put("date", it.date).put("session", it.session).put("treatmentId", it.treatmentId).put("positive", it.positive).put("negative", it.negative).put("side", it.side).put("general", it.general).put("other", it.other).put("updatedAt", it.updatedAt)) } })
+        o.put("appointments", JSONArray().also { a -> dao.allAppointmentsOnce().forEach { a.put(JSONObject().put("id", it.id).put("date", it.date).put("time", it.time ?: JSONObject.NULL).put("title", it.title).put("doctor", it.doctor).put("notes", it.notes)) } })
         o.put("changeLog", JSONArray().also { a -> dao.allLogsOnce().forEach { a.put(JSONObject().put("id", it.id).put("at", it.at).put("text", it.text)) } })
         return o.toString(1)
     }
@@ -81,6 +82,7 @@ object Backup {
         val assignments = list("assignments") { Assignment(it.getLong("id"), it.getLong("courseId"), it.getString("session"), it.getLong("treatmentId"), it.getInt("position"), it.getString("validFrom"), it.str("validTo")) }
         val records = list("records") { DailyRecord(it.getLong("id"), it.getLong("courseId"), it.getString("date"), it.getString("session"), it.getLong("treatmentId"), it.getBoolean("completed"), it.lng("completedAt"), it.getString("bodyPartName"), it.getString("bodyPartIcon"), it.getString("productName"), it.getString("procedure"), it.str("treatmentName")) }
         val notes = list("notes") { Note(it.getLong("id"), it.getLong("courseId"), it.getString("date"), it.getString("session"), it.getLong("treatmentId"), it.getString("positive"), it.getString("negative"), it.getString("side"), it.getString("general"), it.getString("other"), it.getLong("updatedAt")) }
+        val appts = list("appointments") { com.pasha.skincare.data.Appointment(it.getLong("id"), it.getString("date"), it.str("time"), it.getString("title"), it.getString("doctor"), it.getString("notes")) }
         val logs = list("changeLog") { ChangeLog(it.getLong("id"), it.getLong("at"), it.getString("text")) }
 
         // Keep a copy of what is on the phone now, in case the person changes their mind.
@@ -104,6 +106,7 @@ object Backup {
             dao.restoreAssignments(assignments)
             dao.restoreRecords(records)
             dao.restoreNotes(notes)
+            dao.restoreAppointments(appts)
             dao.restoreLogs(logs)
         }
 

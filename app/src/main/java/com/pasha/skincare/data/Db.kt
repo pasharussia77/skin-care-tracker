@@ -202,6 +202,22 @@ interface AppDao {
     @Query("DELETE FROM Note WHERE id = :id")
     suspend fun deleteNote(id: Long)
 
+    // Appointments
+    @Query("SELECT * FROM Appointment ORDER BY date, time")
+    fun appointments(): Flow<List<Appointment>>
+
+    @Query("SELECT * FROM Appointment ORDER BY id")
+    suspend fun allAppointmentsOnce(): List<Appointment>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAppointment(a: Appointment): Long
+
+    @Query("DELETE FROM Appointment WHERE id = :id")
+    suspend fun deleteAppointment(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreAppointments(list: List<Appointment>)
+
     // Backup and restore
     @Query("SELECT * FROM ChangeLog ORDER BY id")
     suspend fun allLogsOnce(): List<ChangeLog>
@@ -244,9 +260,9 @@ interface AppDao {
 @Database(
     entities = [
         BodyPart::class, Product::class, Treatment::class, Course::class,
-        Assignment::class, DailyRecord::class, ChangeLog::class, Note::class,
+        Assignment::class, DailyRecord::class, ChangeLog::class, Note::class, Appointment::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -262,7 +278,7 @@ abstract class AppDb : RoomDatabase() {
                     context.applicationContext,
                     AppDb::class.java,
                     "skincare.db",
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }
@@ -278,6 +294,16 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         )
         db.execSQL(
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_Note_date_session_treatmentId` ON `Note` (`date`, `session`, `treatmentId`)"
+        )
+    }
+}
+
+/** Version 3 adds the Appointment table. Nothing else changes, so existing data is kept. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `Appointment` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`date` TEXT NOT NULL, `time` TEXT, `title` TEXT NOT NULL, `doctor` TEXT NOT NULL, `notes` TEXT NOT NULL)"
         )
     }
 }

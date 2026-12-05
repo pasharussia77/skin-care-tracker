@@ -104,3 +104,15 @@ data class Note(
 ) {
     fun isEmpty() = positive.isBlank() && negative.isBlank() && side.isBlank() && general.isBlank() && other.isBlank()
 }
+
+// ---- Doctor appointments (not tied to a course, so they stay visible against any course) ----
+
+@Entity
+data class Appointment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: String, // ISO yyyy-MM-dd
+    val time: String? = null, // HH:mm, optional
+    val title: String,
+    val doctor: String = "",
+    val notes: String = "",
+)

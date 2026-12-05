@@ -60,6 +60,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val allTreatments = dao.allTreatments().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val notes = dao.notes().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val appointments = dao.appointments().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val allCourses = dao.allCourses().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val allLogs = dao.allLogs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -149,6 +150,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             NotesRepo.delete(dao, date, session, treatmentId)
             refreshWidgets()
+        }
+    }
+
+    fun saveAppointment(a: com.pasha.skincare.data.Appointment) {
+        viewModelScope.launch {
+            dao.upsertAppointment(a)
+            log((if (a.id == 0L) "Added" else "Changed") + " appointment: ${a.title} on ${a.date}")
+        }
+    }
+
+    fun deleteAppointment(a: com.pasha.skincare.data.Appointment) {
+        viewModelScope.launch {
+            dao.deleteAppointment(a.id)
+            log("Removed appointment: ${a.title} on ${a.date}")
         }
     }
 

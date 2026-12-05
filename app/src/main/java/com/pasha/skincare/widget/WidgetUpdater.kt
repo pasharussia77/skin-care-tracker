@@ -164,8 +164,8 @@ object WidgetUpdater {
         items.take(MAX_ROWS).forEachIndexed { index, item ->
             val row = RemoteViews(ctx.packageName, R.layout.widget_row)
             row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
-            row.setInt(R.id.row_icon, "setBackgroundResource", iconBg)
             val iconRes = BodyIcons.resFor(item.icon)
+            row.setInt(R.id.row_icon, "setBackgroundResource", if (iconRes != null) R.drawable.ic_bg_white else iconBg)
             if (iconRes != null) {
                 row.setTextViewText(R.id.row_icon, "")
                 row.setViewVisibility(R.id.row_icon_img, View.VISIBLE)

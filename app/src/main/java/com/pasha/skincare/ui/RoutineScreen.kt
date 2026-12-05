@@ -108,10 +108,10 @@ fun RoutineScreen(vm: AppViewModel) {
                                 Modifier
                                     .size(58.dp)
                                     .clip(CircleShape)
-                                    .background(ink.copy(alpha = 0.16f))
+                                    .background(if (BodyIcons.resFor(item.icon) != null) androidx.compose.ui.graphics.Color.White else ink.copy(alpha = 0.16f))
                                     .border(BorderStroke(1.dp, ink.copy(alpha = 0.5f)), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { BodyIcon(item.icon, 58.dp, 24.sp) }
+                            ) { BodyIcon(item.icon, 58.dp, 24.sp, whiteCircle = false) }
                             Column(
                                 Modifier
                                     .weight(1f)

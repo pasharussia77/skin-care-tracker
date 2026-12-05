@@ -1,6 +1,10 @@
 package com.pasha.skincare.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,10 +28,14 @@ object BodyIcons {
 }
 
 @Composable
-fun BodyIcon(icon: String, size: Dp, fontSize: TextUnit) {
+fun BodyIcon(icon: String, size: Dp, fontSize: TextUnit, whiteCircle: Boolean = true) {
     val res = BodyIcons.resFor(icon)
     if (res != null) {
-        Image(painterResource(res), contentDescription = null, modifier = Modifier.size(size))
+        val base = Modifier.size(size).clip(CircleShape)
+        Image(
+            painterResource(res), contentDescription = null,
+            modifier = if (whiteCircle) base.background(Color.White) else base,
+        )
     } else {
         Text(icon, fontSize = fontSize)
     }

@@ -135,7 +135,7 @@ object WidgetUpdater {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
         val allDone = n > 0 && k == n && !ui.paused
-        if (allDone) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today)
+        if (allDone) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today, morning)
 
         val showPhotos = DisplayPrefs.showPhotos(ctx)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
@@ -323,26 +323,76 @@ class WidgetActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** A golden glow and scattered sparkles drawn onto the widget sky once everything is done. */
+/**
+ * Decoration for the widget once everything is done: firework bursts drawn as rays, sparkles and thin smoke lines.
+ * It never tints the sky itself, so the background keeps its lightest (morning) or darkest (evening) colour.
+ */
 object Sparkles {
-    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String) {
+    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean) {
         val rnd = java.util.Random(seedText.hashCode().toLong())
-        val glow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(
-                w / 2, h * 0.32f, maxOf(w, h) * 0.7f,
-                intArrayOf(0x66FFD166, 0x00FFD166), null, android.graphics.Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, w, h, glow)
+        val colors = if (morning)
+            intArrayOf(0xFFD86B94.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFB444.toInt(), 0xFF06C28F.toInt(), 0xFFB388FF.toInt(), 0xFF4CA6F0.toInt())
+        else
+            intArrayOf(0xFFFFD166.toInt(), 0xFFFFFFFF.toInt(), 0xFF9BD0FF.toInt(), 0xFFFF9EC0.toInt(), 0xFFB9A4FF.toInt(), 0xFF7BFFD0.toInt())
+        val smoke = if (morning) 0xFFB8607F.toInt() else 0xFFFFFFFF.toInt()
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val base = minOf(w, h)
+
+        // thin smoke lines rising to each burst
+        val centres = listOf(0.18f to 0.30f, 0.80f to 0.24f, 0.50f to 0.46f, 0.92f to 0.62f, 0.07f to 0.66f)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        centres.forEach { (fx, fy) ->
+            val x = fx * w
+            val y = fy * h
+            val path = android.graphics.Path()
+            path.moveTo(x + (rnd.nextFloat() - 0.5f) * 20f * density, h)
+            path.cubicTo(x - 16f * density, h * 0.8f, x + 18f * density, (h + y) / 2f, x, y)
+            paint.strokeWidth = 2.2f * density
+            paint.color = smoke
+            paint.alpha = 70
+            canvas.drawPath(path, paint)
+            paint.strokeWidth = 5f * density
+            paint.alpha = 26
+            canvas.drawPath(path, paint)
+        }
+
+        // bursts: rays with a bright dot at the tip
+        centres.forEachIndexed { bi, (fx, fy) ->
+            val cx = fx * w
+            val cy = fy * h
+            val r = base * (0.16f + 0.05f * (bi % 3))
+            val col = colors[(bi + rnd.nextInt(2)) % colors.size]
+            val col2 = colors[(bi * 2 + 3) % colors.size]
+            val rays = 18
+            for (j in 0 until rays) {
+                val a = j * 6.2832f / rays + rnd.nextFloat() * 0.1f
+                val inner = r * 0.3f
+                val outer = r * (0.75f + rnd.nextFloat() * 0.3f)
+                val c = if (j % 2 == 0) col else col2
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = 1.8f * density
+                paint.color = c
+                paint.alpha = 220
+                canvas.drawLine(cx + kotlin.math.cos(a) * inner, cy + kotlin.math.sin(a) * inner, cx + kotlin.math.cos(a) * outer, cy + kotlin.math.sin(a) * outer, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                canvas.drawCircle(cx + kotlin.math.cos(a) * outer * 1.08f, cy + kotlin.math.sin(a) * outer * 1.08f, 2.4f * density, paint)
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = 0xFFFFFFFF.toInt()
+            paint.alpha = 230
+            canvas.drawCircle(cx, cy, 3f * density, paint)
+        }
+
+        // four-pointed sparkles scattered around
         val path = android.graphics.Path()
-        repeat(26) {
+        paint.style = android.graphics.Paint.Style.FILL
+        repeat(22) {
             val cx = rnd.nextFloat() * w
             val cy = rnd.nextFloat() * h
-            val r = (4f + rnd.nextFloat() * 9f) * density
-            paint.color = if (rnd.nextInt(3) == 0) 0xFFFFFFFF.toInt() else 0xFFFFD166.toInt()
-            paint.alpha = 150 + rnd.nextInt(100)
-            // four-pointed star
+            val r = (3f + rnd.nextFloat() * 7f) * density
+            paint.color = colors[rnd.nextInt(colors.size)]
+            paint.alpha = 170 + rnd.nextInt(80)
             path.reset()
             path.moveTo(cx, cy - r)
             path.quadTo(cx, cy, cx + r, cy)

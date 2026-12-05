@@ -354,6 +354,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
             try {
                 val session = intent.getStringExtra("session")
                 var celebrate = false
+                var soundUntil = 0L
                 when (intent.action) {
                     ACTION_TOGGLE -> {
                         val index = intent.getIntExtra("index", -1)
@@ -368,7 +369,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 if (item != null) {
                                     RoutineRepo.toggle(dao, session, item.treatmentId, today)
                                     if (!item.done) {
-                                        com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
+                                        val soundMs = com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
+                                        if (soundMs > 0) soundUntil = android.os.SystemClock.uptimeMillis() + soundMs
                                         if (ui.items.count { !it.done } == 1) celebrate = true
                                     }
                                 }
@@ -394,6 +396,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 AppLog.e("Widget", "Action ${intent.action} failed", e)
             } finally {
+                // keep the tap alive until the chime has fully faded, or the system may stop it half way
+                val rest = soundUntil - android.os.SystemClock.uptimeMillis()
+                if (rest > 0) kotlinx.coroutines.delay(rest)
                 pending.finish()
             }
         }

@@ -497,7 +497,7 @@ internal fun DisplayScreen(back: () -> Unit) {
             onValueChangeFinished = {
                 com.pasha.skincare.DisplayPrefs.setSoundVolume(context, vol)
                 com.pasha.skincare.Sounds.volume = vol
-                com.pasha.skincare.Sounds.step(0, 5, true) // a sample so you can hear the level
+                com.pasha.skincare.Sounds.step(context, 0, 5, true) // a sample so you can hear the level
             },
         )
         Text("Notes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))

@@ -193,7 +193,7 @@ private fun RoutinePage(
         if (!item.done) {
             val last = ui.items.count { !it.done } == 1
             if (DisplayPrefs.flag(context, DisplayPrefs.HAPTIC)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) com.pasha.skincare.Sounds.step(ui.items.count { it.done }, ui.items.size, morning)
+            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) com.pasha.skincare.Sounds.step(context, ui.items.count { it.done }, ui.items.size, morning)
         }
         onToggle(item)
     }

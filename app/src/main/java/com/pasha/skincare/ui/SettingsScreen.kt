@@ -221,23 +221,65 @@ private fun BodyPartsScreen(vm: AppViewModel, back: () -> Unit) {
     if (adding) {
         var name by remember { mutableStateOf("") }
         var icon by remember { mutableStateOf("") }
+        var picture by remember { mutableStateOf<String?>(null) }
+        var cropSource by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val camFile = remember { java.io.File(ctx.cacheDir, "photos/capture.jpg") }
+        val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) scope.launch { cropSource = withContext(Dispatchers.IO) { Photos.decodeFile(camFile, 1600) } }
+        }
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) scope.launch { cropSource = withContext(Dispatchers.IO) { Photos.decodeUri(ctx, uri, 1600) } }
+        }
+        val cancel = {
+            picture?.let { Photos.delete(ctx, it) }
+            adding = false
+        }
         AlertDialog(
-            onDismissRequest = { adding = false },
+            onDismissRequest = cancel,
             title = { Text("New body part") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(icon, { icon = it }, label = { Text("Icon (one emoji)") }, singleLine = true)
+                    Text("Picture", fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        picture?.let { PhotoThumb(it, 72.dp) }
+                        Column {
+                            OutlinedButton(onClick = {
+                                camFile.parentFile?.mkdirs()
+                                camFile.delete()
+                                take.launch(androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", camFile))
+                            }) { Text("Take photo") }
+                            OutlinedButton(onClick = {
+                                pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }) { Text("Choose from gallery") }
+                            if (picture != null) TextButton(onClick = { picture?.let { Photos.delete(ctx, it) }; picture = null }) { Text("Remove picture") }
+                        }
+                    }
+                    if (picture == null) OutlinedTextField(icon, { icon = it }, label = { Text("or an emoji instead") }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank(),
-                    onClick = { vm.addBodyPart(name, icon); adding = false },
+                    onClick = { vm.addBodyPart(name, picture?.let { "photo:$it" } ?: icon); adding = false },
                 ) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
         )
+        cropSource?.let { src ->
+            CropDialog(
+                source = src,
+                onDone = { cropped ->
+                    picture?.let { Photos.delete(ctx, it) }
+                    picture = Photos.save(ctx, cropped)
+                    camFile.delete()
+                    cropSource = null
+                },
+                onCancel = { cropSource = null },
+            )
+        }
     }
 }
 
@@ -470,6 +512,31 @@ private fun CourseScreen(vm: AppViewModel, back: () -> Unit) {
         }
         OutlinedButton(onClick = { extending = true }) { Text("Extend this course") }
         OutlinedButton(onClick = { starting = true }) { Text("Finish this course and start a new one") }
+        HorizontalDivider()
+        val pauses by remember(c.id) { vm.pausesForCourse(c.id) }.collectAsStateWithLifecycle(emptyList())
+        val pausedNow = pauses.any { it.toDate == null }
+        val pausedDays = com.pasha.skincare.CourseMath.pausedDaysThrough(pauses, LocalDate.now().plusYears(50))
+        Text("Pausing the course", fontWeight = FontWeight.Bold)
+        Text(
+            "While paused, nothing is due, reminders stay quiet and widgets show Paused. " +
+                "Choose what a pause does to the end date:",
+            fontSize = 13.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (c.pauseExtends) Button(onClick = {}) { Text("A: Extend the course") } else OutlinedButton(onClick = { vm.setPauseExtends(true) }) { Text("A: Extend the course") }
+            if (!c.pauseExtends) Button(onClick = {}) { Text("B: Fixed end date") } else OutlinedButton(onClick = { vm.setPauseExtends(false) }) { Text("B: Fixed end date") }
+        }
+        Text(
+            if (c.pauseExtends) "A: paused days are not counted. Day numbers stop and the last day moves later."
+            else "B: days keep counting and the last day stays where it is. Paused days are simply skipped.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (pausedNow) {
+            Button(onClick = { vm.resumeCourse() }) { Text("Resume the course") }
+        } else {
+            OutlinedButton(onClick = { vm.pauseCourse() }) { Text("Pause the course from today") }
+        }
+        if (pausedDays > 0) Text("Paused days so far: $pausedDays", fontSize = 12.sp)
         if (extending) {
             var extra by remember { mutableStateOf("7") }
             AlertDialog(

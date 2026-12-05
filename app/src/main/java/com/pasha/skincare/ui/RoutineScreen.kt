@@ -19,6 +19,16 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.material3.OutlinedButton
+import com.pasha.skincare.DayStatus
+import com.pasha.skincare.DisplayPrefs
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -88,6 +98,7 @@ fun RoutineScreen(vm: AppViewModel, onNavigate: (Int) -> Unit) {
     val eveningUi by vm.eveningRoutine.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
     val course by vm.course.collectAsStateWithLifecycle()
+    val week by vm.weekStrip.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val showPhotos = remember { com.pasha.skincare.DisplayPrefs.showPhotos(context) }
     val today = LocalDate.now().toString()
@@ -125,8 +136,9 @@ fun RoutineScreen(vm: AppViewModel, onNavigate: (Int) -> Unit) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val ui = if (page == 0) morningUi else eveningUi
             RoutinePage(
-                ui = ui, page = page, notes = notes, today = today, showPhotos = showPhotos,
+                ui = ui, page = page, notes = notes, today = today, showPhotos = showPhotos, week = week,
                 onToggle = { vm.toggle(ui.session, it) },
+                onResume = { vm.resumeCourse() },
                 onNote = { noteTarget = ui.session to it },
             )
         }
@@ -162,9 +174,21 @@ private fun RoutinePage(
     notes: List<Note>,
     today: String,
     showPhotos: Boolean,
+    week: List<Pair<LocalDate, DayStatus>>,
     onToggle: (RoutineItem) -> Unit,
+    onResume: () -> Unit,
     onNote: (RoutineItem) -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val notePreview = remember { DisplayPrefs.flag(context, DisplayPrefs.NOTE_PREVIEW) }
+    val tap: (RoutineItem) -> Unit = { item ->
+        if (!item.done) {
+            if (DisplayPrefs.flag(context, DisplayPrefs.HAPTIC)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (DisplayPrefs.flag(context, DisplayPrefs.SOUND)) DoneSound.play()
+        }
+        onToggle(item)
+    }
     val morning = ui.session == MORNING
     val n = ui.items.size
     val k = ui.items.count { it.done }
@@ -192,6 +216,10 @@ private fun RoutinePage(
                         color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 3.sp,
                     )
                     when {
+                        ui.paused -> Row(verticalAlignment = Alignment.Bottom) {
+                            Text("Paused", color = ink, fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 52.sp)
+                            if (day != null) Text("  after day $day", color = ink.copy(alpha = 0.8f), fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        }
                         day == null -> {}
                         len != null && day > len ->
                             Text("Course ended", color = ink, fontWeight = FontWeight.Bold, fontSize = 34.sp)
@@ -206,6 +234,7 @@ private fun RoutinePage(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("$k / $n", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    if (n > 0 && k == n) Text("All done", color = accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(Modifier.padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (i in 0..1) {
                             Box(
@@ -216,7 +245,54 @@ private fun RoutinePage(
                     }
                 }
             }
-            if (ui.items.isEmpty()) {
+            if (week.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    week.forEach { (date, status) ->
+                        val isToday = date == LocalDate.now()
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.US),
+                                color = ink.copy(alpha = 0.75f), fontSize = 11.sp,
+                            )
+                            Box(
+                                Modifier.padding(top = 3.dp).size(34.dp).clip(CircleShape)
+                                    .background(
+                                        when (status) {
+                                            DayStatus.COMPLETE -> accent
+                                            DayStatus.PARTIAL -> accent.copy(alpha = 0.4f)
+                                            else -> Color.Transparent
+                                        },
+                                    )
+                                    .border(
+                                        BorderStroke(
+                                            if (isToday) 2.5.dp else 1.2.dp,
+                                            when {
+                                                status == DayStatus.MISSED -> Color(0xFFE5645F)
+                                                isToday -> ink
+                                                status == DayStatus.NONE -> ink.copy(alpha = 0.15f)
+                                                else -> ink.copy(alpha = 0.45f)
+                                            },
+                                        ),
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    date.dayOfMonth.toString(), fontSize = 13.sp,
+                                    color = if (status == DayStatus.COMPLETE) Color.White else ink.copy(alpha = if (status == DayStatus.NONE) 0.5f else 1f),
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (ui.paused) {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("The course is on hold. Nothing is due today.", color = ink, fontSize = 15.sp)
+                    OutlinedButton(onClick = onResume, modifier = Modifier.padding(top = 12.dp)) { Text("Resume the course", color = ink) }
+                }
+            } else if (ui.items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         "No treatments yet.\nAdd them in Settings, then put them in the routine.",
@@ -232,25 +308,30 @@ private fun RoutinePage(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(72.dp)
+                                .heightIn(min = 72.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (item.done) rowFill.copy(alpha = rowFill.alpha * 0.7f) else rowFill)
                                 .border(BorderStroke(1.4.dp, ink.copy(alpha = 0.6f)), RoundedCornerShape(18.dp))
-                                .clickable { onToggle(item) }
-                                .padding(horizontal = 14.dp),
+                                .clickable { tap(item) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 Modifier
                                     .size(58.dp)
                                     .clip(CircleShape)
-                                    .background(if (BodyIcons.resFor(item.icon) != null) Color.White else ink.copy(alpha = 0.16f))
+                                    .background(if (BodyIcons.isPicture(item.icon)) Color.White else ink.copy(alpha = 0.16f))
                                     .border(BorderStroke(1.dp, ink.copy(alpha = 0.5f)), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) { BodyIcon(item.icon, 58.dp, 24.sp, whiteCircle = false) }
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(item.title, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                                 Text(item.subtitle, color = ink.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 2)
+                                if (notePreview) {
+                                    val n = notes.firstOrNull { it.date == today && it.session == ui.session && it.treatmentId == item.treatmentId }
+                                    val line = n?.let { listOf(it.positive, it.negative, it.side, it.general, it.other).firstOrNull { t -> t.isNotBlank() } }
+                                    if (line != null) Text(line, color = accent, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.Medium)
+                                }
                             }
                             val photo = item.photo
                             if (showPhotos && photo != null) {
@@ -272,8 +353,16 @@ private fun RoutinePage(
                                 )
                             }
                             Box(Modifier.width(6.dp))
+                            val pop = remember { Animatable(1f) }
+                            LaunchedEffect(item.done) {
+                                if (item.done) {
+                                    pop.snapTo(0.6f)
+                                    pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 380f))
+                                }
+                            }
                             Box(
                                 Modifier
+                                    .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                                     .size(30.dp)
                                     .clip(CircleShape)
                                     .background(if (item.done) accent else Color.Transparent)
@@ -329,5 +418,16 @@ private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (I
                 Text(label, color = ink, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
         }
+    }
+}
+
+/** A short, soft tick when a treatment is checked. */
+object DoneSound {
+    fun play() {
+        try {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 35)
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 130)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tg.release() }, 400)
+        } catch (_: Exception) { }
     }
 }

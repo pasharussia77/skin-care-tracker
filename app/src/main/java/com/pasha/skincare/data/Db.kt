@@ -202,6 +202,31 @@ interface AppDao {
     @Query("DELETE FROM Note WHERE id = :id")
     suspend fun deleteNote(id: Long)
 
+    // Course pauses
+    @Query("SELECT * FROM CoursePause WHERE courseId = :courseId ORDER BY id")
+    fun pausesFor(courseId: Long): Flow<List<CoursePause>>
+
+    @Query("SELECT * FROM CoursePause WHERE courseId = :courseId ORDER BY id")
+    suspend fun pausesOnce(courseId: Long): List<CoursePause>
+
+    @Query("SELECT * FROM CoursePause ORDER BY id")
+    suspend fun allPausesOnce(): List<CoursePause>
+
+    @Insert
+    suspend fun insertPause(p: CoursePause): Long
+
+    @Update
+    suspend fun updatePause(p: CoursePause)
+
+    @Query("DELETE FROM CoursePause WHERE id = :id")
+    suspend fun deletePause(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restorePauses(list: List<CoursePause>)
+
+    @Query("SELECT * FROM Appointment WHERE id = :id")
+    suspend fun appointmentById(id: Long): Appointment?
+
     // Appointments
     @Query("SELECT * FROM Appointment ORDER BY date, time")
     fun appointments(): Flow<List<Appointment>>
@@ -260,9 +285,9 @@ interface AppDao {
 @Database(
     entities = [
         BodyPart::class, Product::class, Treatment::class, Course::class,
-        Assignment::class, DailyRecord::class, ChangeLog::class, Note::class, Appointment::class,
+        Assignment::class, DailyRecord::class, ChangeLog::class, Note::class, Appointment::class, CoursePause::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -278,7 +303,7 @@ abstract class AppDb : RoomDatabase() {
                     context.applicationContext,
                     AppDb::class.java,
                     "skincare.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }
@@ -304,6 +329,16 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `Appointment` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`date` TEXT NOT NULL, `time` TEXT, `title` TEXT NOT NULL, `doctor` TEXT NOT NULL, `notes` TEXT NOT NULL)"
+        )
+    }
+}
+
+/** Version 4 adds the CoursePause table. Nothing else changes, so existing data is kept. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `CoursePause` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`courseId` INTEGER NOT NULL, `fromDate` TEXT NOT NULL, `toDate` TEXT)"
         )
     }
 }

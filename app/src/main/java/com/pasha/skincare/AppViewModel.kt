@@ -44,6 +44,7 @@ data class RoutineUi(
     val courseDay: Int?,
     val courseLength: Int?,
     val items: List<RoutineItem>,
+    val paused: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -82,17 +83,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     flowOf(RoutineUi(session, null, null, null, emptyList()))
                 } else {
                     combine(
-                        dao.assignmentsOn(c.id, session, d),
+                        combine(dao.assignmentsOn(c.id, session, d), dao.pausesFor(c.id)) { a, p -> a to p },
                         allTreatments,
                         allProducts,
                         allBodyParts,
                         dao.records(d, session),
-                    ) { assignments, trs, prs, bps, recs ->
-                        RoutineRepo.buildUi(session, c, d, assignments, trs, prs, bps, recs)
+                    ) { (assignments, pauses), trs, prs, bps, recs ->
+                        RoutineRepo.buildUi(session, c, d, assignments, trs, prs, bps, recs, pauses)
                     }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, RoutineUi(session, null, null, null, emptyList()))
+
+    /** This week (Monday to Sunday) for the active course: how each day went. Days outside the course or paused are NONE. */
+    val weekStrip: StateFlow<List<Pair<LocalDate, DayStatus>>> =
+        combine(dao.activeCourse(), todayFlow) { c, d -> c to d }
+            .flatMapLatest { (c, d) ->
+                if (c == null) {
+                    flowOf(emptyList())
+                } else {
+                    combine(dao.assignmentsForCourse(c.id), dao.recordsForCourse(c.id), dao.pausesFor(c.id)) { a, r, p ->
+                        val today = LocalDate.parse(d)
+                        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+                        val start = LocalDate.parse(c.startDate)
+                        val end = CourseMath.endDate(c, p, today)
+                        (0..6).map { i ->
+                            val day = monday.plusDays(i.toLong())
+                            val inCourse = !day.isBefore(start) && !day.isAfter(end)
+                            day to if (!inCourse || CourseMath.isPaused(p, day, today)) DayStatus.NONE else History.status(day.toString(), d, a, r)
+                        }
+                    }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun pausesForCourse(courseId: Long) = dao.pausesFor(courseId)
 
     val morningRoutine: StateFlow<RoutineUi> = routineFlow(MORNING)
     val eveningRoutine: StateFlow<RoutineUi> = routineFlow(EVENING)
@@ -156,6 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAppointment(a: com.pasha.skincare.data.Appointment) {
         viewModelScope.launch {
             dao.upsertAppointment(a)
+            Reminders.scheduleNext(getApplication())
             log((if (a.id == 0L) "Added" else "Changed") + " appointment: ${a.title} on ${a.date}")
         }
     }
@@ -163,6 +189,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteAppointment(a: com.pasha.skincare.data.Appointment) {
         viewModelScope.launch {
             dao.deleteAppointment(a.id)
+            Reminders.scheduleNext(getApplication())
             log("Removed appointment: ${a.title} on ${a.date}")
         }
     }
@@ -252,6 +279,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val c = dao.activeCourseOnce() ?: return@launch
             dao.updateCourse(c.copy(name = name.trim(), startDate = startDate, durationDays = durationDays))
             log("Course changed: ${name.trim()}, start $startDate, $durationDays days")
+        }
+    }
+
+    fun setPauseExtends(extends: Boolean) {
+        viewModelScope.launch {
+            val c = dao.activeCourseOnce() ?: return@launch
+            dao.updateCourse(c.copy(pauseExtends = extends))
+            log(if (extends) "Pause setting: pausing extends the course" else "Pause setting: course keeps its fixed end date")
+        }
+    }
+
+    fun pauseCourse() {
+        viewModelScope.launch {
+            val c = dao.activeCourseOnce() ?: return@launch
+            if (dao.pausesOnce(c.id).any { it.toDate == null }) return@launch
+            dao.insertPause(com.pasha.skincare.data.CoursePause(courseId = c.id, fromDate = LocalDate.now().toString()))
+            log("Course paused")
+        }
+    }
+
+    fun resumeCourse() {
+        viewModelScope.launch {
+            val c = dao.activeCourseOnce() ?: return@launch
+            val open = dao.pausesOnce(c.id).firstOrNull { it.toDate == null } ?: return@launch
+            val yesterday = LocalDate.now().minusDays(1)
+            if (yesterday.isBefore(LocalDate.parse(open.fromDate))) dao.deletePause(open.id)
+            else dao.updatePause(open.copy(toDate = yesterday.toString()))
+            log("Course resumed")
         }
     }
 

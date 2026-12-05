@@ -80,4 +80,15 @@ object DisplayPrefs {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     fun showPhotos(ctx: Context) = prefs(ctx).getBoolean("show_photos", true)
     fun setShowPhotos(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("show_photos", on).apply() }
+
+    // Other on/off display choices (names, with the value they have until changed)
+    const val HAPTIC = "done_haptic"
+    const val SOUND = "done_sound"
+    const val NOTE_PREVIEW = "note_preview"
+    const val WIDGET_NOTES = "widget_notes"
+    const val WIDGET_DAY = "widget_day"
+    const val WIDGET_COUNT = "widget_count"
+
+    fun flag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean(key, key != SOUND && key != NOTE_PREVIEW)
+    fun setFlag(ctx: Context, key: String, on: Boolean) { prefs(ctx).edit().putBoolean(key, on).apply() }
 }

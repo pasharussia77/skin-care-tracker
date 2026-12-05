@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,12 +68,13 @@ internal fun WindowsScreen(back: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     val seen = tick // read so the screen refreshes after a change
-    fun pick(session: String, isStart: Boolean) {
-        val now = if (isStart) ActiveWindows.start(session) else ActiveWindows.end(session)
-        TimePickerDialog(
-            context,
-            { _, h, m ->
-                val t = LocalTime.of(h, m)
+    var picking by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    fun pick(session: String, isStart: Boolean) { picking = session to isStart }
+    picking?.let { (session, isStart) ->
+        TimeWheelDialog(
+            title = (if (session == MORNING) "Morning " else "Evening ") + (if (isStart) "opens at" else "closes at"),
+            initial = if (isStart) ActiveWindows.start(session) else ActiveWindows.end(session),
+            onConfirm = { t ->
                 val s = if (isStart) t else ActiveWindows.start(session)
                 val e = if (isStart) ActiveWindows.end(session) else t
                 if (s.isBefore(e)) {
@@ -84,9 +86,10 @@ internal fun WindowsScreen(back: () -> Unit) {
                 } else {
                     error = "The window must open before it closes."
                 }
+                picking = null
             },
-            now.hour, now.minute, DateFormat.is24HourFormat(context),
-        ).show()
+            onDismiss = { picking = null },
+        )
     }
     Header("Active time windows", back)
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -116,6 +119,7 @@ internal fun NotificationsScreen(back: () -> Unit) {
     var onStart by remember { mutableStateOf(Reminders.notifyOnStart(context)) }
     var beforeEnd by remember { mutableStateOf(Reminders.notifyBeforeEnd(context)) }
     var lead by remember { mutableIntStateOf(Reminders.leadMinutes(context)) }
+    var appt by remember { mutableStateOf(Reminders.notifyAppointments(context)) }
     var granted by remember { mutableStateOf(Reminders.permissionGranted(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     Header("Notifications", back)
@@ -144,6 +148,10 @@ internal fun NotificationsScreen(back: () -> Unit) {
                     }
                 }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Remind me about doctor appointments (1 hour before, or 8:00 that morning if no time is set)", Modifier.weight(1f))
+            Switch(checked = appt, onCheckedChange = { appt = it; Reminders.setNotifyAppointments(context, it) })
         }
         OutlinedButton(onClick = { Reminders.showTest(context) }) { Text("Send a test notification") }
         Text(
@@ -450,8 +458,22 @@ internal fun PreviousCoursesScreen(vm: AppViewModel, back: () -> Unit) {
 internal fun DisplayScreen(back: () -> Unit) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf(com.pasha.skincare.DisplayPrefs.showPhotos(context)) }
+    val flags = remember { mutableStateMapOf<String, Boolean>() }
+    fun on(key: String) = flags.getOrPut(key) { com.pasha.skincare.DisplayPrefs.flag(context, key) }
+    @Composable
+    fun Option(key: String, text: String, refreshWidgets: Boolean = false) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f))
+            Switch(checked = on(key), onCheckedChange = {
+                flags[key] = it
+                com.pasha.skincare.DisplayPrefs.setFlag(context, key, it)
+                if (refreshWidgets) WidgetUpdater.updateAll(context)
+            })
+        }
+    }
     Header("Routine display", back)
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Routine screen and widgets", fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Show medicine photos on treatment rows", Modifier.weight(1f))
             Switch(checked = photos, onCheckedChange = {
@@ -461,8 +483,17 @@ internal fun DisplayScreen(back: () -> Unit) {
             })
         }
         Text(
-            "Applies to the Routine screen and the widgets. Add a photo to a medicine in Medicine and Products Library.",
+            "Add a photo to a medicine in Medicine and Products Library.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text("When you check a treatment", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        Option(com.pasha.skincare.DisplayPrefs.HAPTIC, "Small vibration")
+        Option(com.pasha.skincare.DisplayPrefs.SOUND, "Soft sound")
+        Text("Notes", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        Option(com.pasha.skincare.DisplayPrefs.NOTE_PREVIEW, "Show today's note under the treatment on the Routine screen")
+        Text("Widgets", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        Option(com.pasha.skincare.DisplayPrefs.WIDGET_NOTES, "Show the note button on each row", true)
+        Option(com.pasha.skincare.DisplayPrefs.WIDGET_DAY, "Show the day of the course", true)
+        Option(com.pasha.skincare.DisplayPrefs.WIDGET_COUNT, "Show how many treatments are done", true)
     }
 }

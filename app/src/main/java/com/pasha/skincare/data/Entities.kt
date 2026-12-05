@@ -105,6 +105,17 @@ data class Note(
     fun isEmpty() = positive.isBlank() && negative.isBlank() && side.isBlank() && general.isBlank() && other.isBlank()
 }
 
+// ---- Course pauses (days when the course is on hold) ----
+// toDate is the last paused day; null means the course is still paused.
+
+@Entity
+data class CoursePause(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val fromDate: String,
+    val toDate: String? = null,
+)
+
 // ---- Doctor appointments (not tied to a course, so they stay visible against any course) ----
 
 @Entity

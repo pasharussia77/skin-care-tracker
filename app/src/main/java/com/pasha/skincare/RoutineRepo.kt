@@ -24,8 +24,11 @@ object RoutineRepo {
         products: List<Product>,
         bodyParts: List<BodyPart>,
         records: List<DailyRecord>,
+        pauses: List<com.pasha.skincare.data.CoursePause> = emptyList(),
     ): RoutineUi {
-        val items = assignments.mapNotNull { a ->
+        val d = LocalDate.parse(date)
+        val paused = CourseMath.isPaused(pauses, d)
+        val items = if (paused) emptyList() else assignments.mapNotNull { a ->
             val t = treatments.firstOrNull { it.id == a.treatmentId } ?: return@mapNotNull null
             val product = products.firstOrNull { it.id == t.productId }
             val part = bodyParts.firstOrNull { it.id == t.bodyPartId }
@@ -39,8 +42,8 @@ object RoutineRepo {
                 photo = product?.photoPath,
             )
         }
-        val day = (ChronoUnit.DAYS.between(LocalDate.parse(course.startDate), LocalDate.parse(date)) + 1).toInt()
-        return RoutineUi(session, course.name, day, course.durationDays, items)
+        val day = CourseMath.dayNumber(course, pauses, d)
+        return RoutineUi(session, course.name, day, course.durationDays, items, paused)
     }
 
     suspend fun snapshot(dao: AppDao, session: String, date: String): RoutineUi {
@@ -50,6 +53,7 @@ object RoutineRepo {
             dao.assignmentsOnOnce(course.id, session, date),
             dao.allTreatmentsOnce(), dao.allProductsOnce(), dao.allBodyPartsOnce(),
             dao.recordsOnce(date, session),
+            dao.pausesOnce(course.id),
         )
     }
 

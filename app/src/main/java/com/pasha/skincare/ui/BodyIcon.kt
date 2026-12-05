@@ -23,14 +23,22 @@ object BodyIcons {
         else -> null
     }
 
-    /** The icon as text for places that can only show text (menus). Painted ones show nothing. */
-    fun textOnly(icon: String): String = if (resFor(icon) != null) "" else icon
+    /** A picture you chose yourself for a body part you added (saved as photo:filename). */
+    fun photoName(icon: String): String? = if (icon.startsWith("photo:")) icon.removePrefix("photo:") else null
+
+    fun isPicture(icon: String): Boolean = resFor(icon) != null || photoName(icon) != null
+
+    /** The icon as text for places that can only show text (menus). Pictures show nothing. */
+    fun textOnly(icon: String): String = if (isPicture(icon)) "" else icon
 }
 
 @Composable
 fun BodyIcon(icon: String, size: Dp, fontSize: TextUnit, whiteCircle: Boolean = true) {
     val res = BodyIcons.resFor(icon)
-    if (res != null) {
+    val photo = BodyIcons.photoName(icon)
+    if (photo != null) {
+        PhotoThumb(photo, size)
+    } else if (res != null) {
         val base = Modifier.size(size).clip(CircleShape)
         Image(
             painterResource(res), contentDescription = null,

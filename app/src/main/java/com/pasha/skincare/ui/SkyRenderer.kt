@@ -22,7 +22,7 @@ object SkyRenderer {
         0xFFF4B8CB.toInt(), 0xFFFBDCE6.toInt(), 0xFFFFEEEA.toInt(), 0xFFFFF8F2.toInt(), 0xFFFFFEFB.toInt(),
     )
     val NIGHT_STOPS = intArrayOf(
-        0xFFF3F8FF.toInt(), 0xFFDDEBFF.toInt(), 0xFF9EC1F2.toInt(), 0xFF5E8BD6.toInt(), 0xFF33559E.toInt(),
+        0xFFF9FCFF.toInt(), 0xFFE8F2FF.toInt(), 0xFF9EC1F2.toInt(), 0xFF5E8BD6.toInt(), 0xFF33559E.toInt(),
     )
 
     const val MORNING_ACCENT = 0xFFF27AA2.toInt()

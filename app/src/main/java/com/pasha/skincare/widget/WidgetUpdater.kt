@@ -145,12 +145,13 @@ object WidgetUpdater {
         val len = ui.courseLength
         val sub = when {
             day == null -> ""
+            ui.paused -> "Paused"
             len != null && day > len -> "Course ended"
             else -> "Day $day of $len"
         }
-        rv.setTextViewText(R.id.sub, sub)
+        rv.setTextViewText(R.id.sub, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY) || ui.paused) sub else "")
         rv.setTextColor(R.id.sub, ink)
-        rv.setTextViewText(R.id.progress, "$k / $n")
+        rv.setTextViewText(R.id.progress, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_COUNT)) "$k / $n" else "")
         rv.setTextColor(R.id.progress, ink)
 
         val inWindow = ActiveWindows.isActive(session, LocalTime.now())
@@ -188,8 +189,13 @@ object WidgetUpdater {
             val row = RemoteViews(ctx.packageName, R.layout.widget_row)
             row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
             val iconRes = BodyIcons.resFor(item.icon)
-            row.setInt(R.id.row_icon, "setBackgroundResource", if (iconRes != null) R.drawable.ic_bg_white else iconBg)
-            if (iconRes != null) {
+            val iconPhoto = BodyIcons.photoName(item.icon)?.let { n -> Photos.load(ctx, n, 200)?.let { Photos.circle(it, 120) } }
+            row.setInt(R.id.row_icon, "setBackgroundResource", if (iconRes != null || iconPhoto != null) R.drawable.ic_bg_white else iconBg)
+            if (iconPhoto != null) {
+                row.setTextViewText(R.id.row_icon, "")
+                row.setViewVisibility(R.id.row_icon_img, View.VISIBLE)
+                row.setImageViewBitmap(R.id.row_icon_img, iconPhoto)
+            } else if (iconRes != null) {
                 row.setTextViewText(R.id.row_icon, "")
                 row.setViewVisibility(R.id.row_icon_img, View.VISIBLE)
                 row.setImageViewResource(R.id.row_icon_img, iconRes)
@@ -213,6 +219,7 @@ object WidgetUpdater {
             } else {
                 row.setViewVisibility(R.id.row_photo, View.GONE)
             }
+            row.setViewVisibility(R.id.row_note, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_NOTES)) View.VISIBLE else View.GONE)
             row.setImageViewResource(R.id.row_note, if (item.treatmentId in noted) R.drawable.ic_note_on else R.drawable.ic_note_off)
             row.setInt(R.id.row_note, "setColorFilter", ink)
             row.setOnClickPendingIntent(

@@ -151,6 +151,20 @@ object PdfExport {
             }
         }
 
+        val appts = dao.allAppointmentsOnce().sortedWith(compareBy({ it.date }, { it.time ?: "" }))
+        if (appts.isNotEmpty()) {
+            w.rule()
+            w.line("Doctor appointments", w.h2)
+            appts.forEach { a ->
+                w.line(
+                    a.date + (a.time?.let { "  " + com.pasha.skincare.ui.prettyTime(it) } ?: "") + "   " + a.title +
+                        (if (a.doctor.isNotBlank()) "  -  ${a.doctor}" else ""),
+                    w.body,
+                )
+                if (a.notes.isNotBlank()) w.line(a.notes, w.small, 20f)
+            }
+        }
+
         w.rule()
         w.line("Treatment changes", w.h2)
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)

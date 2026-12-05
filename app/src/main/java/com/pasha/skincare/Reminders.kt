@@ -34,6 +34,9 @@ object Reminders {
     fun notifyBeforeEnd(ctx: Context) = prefs(ctx).getBoolean("notify_end", true)
     fun leadMinutes(ctx: Context) = prefs(ctx).getInt("notify_lead", 60)
 
+    fun notifyAppointments(ctx: Context) = prefs(ctx).getBoolean("notify_appt", true)
+    fun setNotifyAppointments(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("notify_appt", on).apply(); scheduleNext(ctx) }
+
     fun setNotifyOnStart(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("notify_start", on).apply(); scheduleNext(ctx) }
     fun setNotifyBeforeEnd(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("notify_end", on).apply(); scheduleNext(ctx) }
     fun setLeadMinutes(ctx: Context, m: Int) { prefs(ctx).edit().putInt("notify_lead", m).apply(); scheduleNext(ctx) }
@@ -51,14 +54,32 @@ object Reminders {
         }
     }
 
-    private data class Event(val at: LocalDateTime, val session: String, val kind: String)
+    private data class Event(val at: LocalDateTime, val session: String, val kind: String, val apptId: Long = 0)
 
     /** Sets one alarm for the next reminder that is turned on. Called again after each reminder and after any change. */
     fun scheduleNext(context: Context) {
         val ctx = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                schedule(ctx)
+            } catch (e: Exception) {
+                AppLog.e("Reminder", "Could not schedule reminder", e)
+            }
+        }
+    }
+
+    private suspend fun schedule(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = LocalDateTime.now()
         val events = mutableListOf<Event>()
+        if (notifyAppointments(ctx)) {
+            AppDb.get(ctx).dao().allAppointmentsOnce().forEach { a ->
+                val date = runCatching { LocalDate.parse(a.date) }.getOrNull() ?: return@forEach
+                val at = a.time?.let { t -> runCatching { LocalDateTime.of(date, java.time.LocalTime.parse(t)).minusHours(1) }.getOrNull() }
+                    ?: LocalDateTime.of(date, java.time.LocalTime.of(8, 0))
+                events += Event(at, MORNING, "APPT", a.id)
+            }
+        }
         for (day in 0..1) {
             val date = now.toLocalDate().plusDays(day.toLong())
             for (session in listOf(MORNING, EVENING)) {
@@ -69,7 +90,7 @@ object Reminders {
             }
         }
         val next = events.filter { it.at.isAfter(now) }.minByOrNull { it.at }
-        val pi = pending(ctx, next?.session ?: MORNING, next?.kind ?: "START")
+        val pi = pending(ctx, next?.session ?: MORNING, next?.kind ?: "START", next?.apptId ?: 0)
         if (next == null) {
             am.cancel(pi)
             return
@@ -79,11 +100,11 @@ object Reminders {
         AppLog.i("Reminder", "Next reminder: ${next.kind} ${next.session} at ${next.at}")
     }
 
-    private fun pending(ctx: Context, session: String, kind: String): PendingIntent =
+    private fun pending(ctx: Context, session: String, kind: String, apptId: Long = 0): PendingIntent =
         PendingIntent.getBroadcast(
             ctx, 9002,
             Intent(ctx, ReminderReceiver::class.java).setAction(ACTION_REMIND)
-                .putExtra("session", session).putExtra("kind", kind),
+                .putExtra("session", session).putExtra("kind", kind).putExtra("apptId", apptId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -109,8 +130,14 @@ object Reminders {
 
     fun showTest(ctx: Context) = show(ctx, 7001, "Skin Care Tracker", "Notifications are working.")
 
-    suspend fun fire(ctx: Context, session: String, kind: String) {
+    suspend fun fire(ctx: Context, session: String, kind: String, apptId: Long = 0) {
         val dao = AppDb.get(ctx).dao()
+        if (kind == "APPT") {
+            val a = dao.appointmentById(apptId) ?: return
+            val whenText = a.time?.let { com.pasha.skincare.ui.prettyTime(it) } ?: "today"
+            show(ctx, 7200 + (apptId % 700).toInt(), "Doctor appointment", a.title + (if (a.doctor.isNotBlank()) " with ${a.doctor}" else "") + " · $whenText")
+            return
+        }
         val ui = RoutineRepo.snapshot(dao, session, LocalDate.now().toString())
         val name = if (session == MORNING) "Morning" else "Evening"
         val left = ui.items.count { !it.done }
@@ -131,7 +158,7 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (intent.action == ACTION_REMIND) {
-                    Reminders.fire(app, intent.getStringExtra("session") ?: MORNING, intent.getStringExtra("kind") ?: "START")
+                    Reminders.fire(app, intent.getStringExtra("session") ?: MORNING, intent.getStringExtra("kind") ?: "START", intent.getLongExtra("apptId", 0))
                 }
                 Reminders.scheduleNext(app)
             } catch (e: Exception) {

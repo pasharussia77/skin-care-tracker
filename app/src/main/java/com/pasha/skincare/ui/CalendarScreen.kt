@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pasha.skincare.AppViewModel
 import com.pasha.skincare.DayItem
+import com.pasha.skincare.CourseMath
 import com.pasha.skincare.DayStatus
 import com.pasha.skincare.EVENING
 import com.pasha.skincare.History
@@ -63,6 +64,7 @@ private val DONE = Color(0xFF4CAF7D)
 private val PARTLY = Color(0xFFF2B84B)
 private val MISSED = Color(0xFFE5645F)
 private val APPT = Color(0xFF1E9BA8)
+private val BAND_PAUSED = Color(0xFF8A8590).copy(alpha = 0.22f)
 private val BAND_PLANNED = Color(0xFF5E8BD6).copy(alpha = 0.14f) // night blue, very light
 private val BAND_PASSED = Color(0xFFD86B94).copy(alpha = 0.26f) // morning pink, a bit darker
 
@@ -94,6 +96,7 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
     val course = courses.first { it.id == cid }
     val assignments by remember(cid) { vm.assignmentsForCourse(cid) }.collectAsStateWithLifecycle(emptyList())
     val records by remember(cid) { vm.recordsForCourse(cid) }.collectAsStateWithLifecycle(emptyList())
+    val pauses by remember(cid) { vm.pausesForCourse(cid) }.collectAsStateWithLifecycle(emptyList())
     val allNotes by vm.notes.collectAsStateWithLifecycle()
     val appts by vm.appointments.collectAsStateWithLifecycle()
     val treatments by vm.allTreatments.collectAsStateWithLifecycle()
@@ -101,8 +104,8 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
     val parts by vm.allBodyParts.collectAsStateWithLifecycle()
 
     val start = LocalDate.parse(course.startDate)
-    val end = start.plusDays(course.durationDays.toLong() - 1)
     val today = LocalDate.now()
+    val end = CourseMath.endDate(course, pauses, today)
     val firstShown = when {
         today.isBefore(start) -> start
         today.isAfter(end) -> end
@@ -118,8 +121,9 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
         val total = course.durationDays
-        val dayNo = ChronoUnit.DAYS.between(start, today) + 1
+        val dayNo = CourseMath.dayNumber(course, pauses, today)
         when {
+            CourseMath.isPaused(pauses, today, today) && !today.isBefore(start) -> Text("Paused", fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
             today.isBefore(start) -> Text("Starts ${prettyDate(course.startDate)}", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
             dayNo > total -> Text("Course ended", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             else -> Row(verticalAlignment = Alignment.Bottom) {
@@ -154,7 +158,8 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
                     } else {
                         val date = month.atDay(dayOfMonth)
                         val inCourse = !date.isBefore(start) && !date.isAfter(end)
-                        val status = if (inCourse) History.status(date.toString(), todayIso, assignments, records) else DayStatus.NONE
+                        val paused = inCourse && CourseMath.isPaused(pauses, date, today)
+                        val status = if (inCourse && !paused) History.status(date.toString(), todayIso, assignments, records) else DayStatus.NONE
                         val dayCats = notes.filter { it.date == date.toString() }
                             .flatMap { it.filledCats() }.distinct()
                         DayCell(
@@ -164,6 +169,7 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
                             hasAppt = appts.any { it.date == date.toString() },
                             band = when {
                                 !inCourse -> Color.Transparent
+                                paused -> BAND_PAUSED
                                 date.isAfter(today) -> BAND_PLANNED
                                 else -> BAND_PASSED
                             },
@@ -176,15 +182,16 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
             Legend(DONE, "Done"); Legend(PARTLY, "Partly"); Legend(MISSED, "Missed"); Legend(APPT, "Doctor")
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Legend(BAND_PASSED, "Course, passed"); Legend(BAND_PLANNED, "Course, planned")
+            Legend(BAND_PASSED, "Course, passed"); Legend(BAND_PLANNED, "Course, planned"); Legend(BAND_PAUSED, "Paused")
         }
 
         // ---- Day detail ----
         val dateIso = selected.toString()
         val future = selected.isAfter(today)
         val selInCourse = !selected.isBefore(start) && !selected.isAfter(end)
+        val selPaused = selInCourse && CourseMath.isPaused(pauses, selected, today)
         Text(
-            prettyDate(dateIso) + if (selInCourse) "  ·  Day ${ChronoUnit.DAYS.between(start, selected) + 1}" else "  ·  outside the course",
+            prettyDate(dateIso) + if (selInCourse) "  ·  " + (if (selPaused) "paused" else "Day ${CourseMath.dayNumber(course, pauses, selected, today)}") else "  ·  outside the course",
             fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
         )
         val dayAppts = appts.filter { it.date == dateIso }
@@ -194,7 +201,7 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(APPT))
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(a.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        val line = listOf(a.time, a.doctor.ifBlank { null }).filterNotNull().joinToString(" · ")
+                        val line = listOf(a.time?.let { prettyTime(it) }, a.doctor.ifBlank { null }).filterNotNull().joinToString(" · ")
                         if (line.isNotBlank()) Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (a.notes.isNotBlank()) Text(a.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -207,7 +214,8 @@ private fun CalendarBody(vm: AppViewModel, cid: Long) {
         }
         if (!selInCourse) Text("Treatments are only shown for days inside the course.", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (future && selInCourse) Text("This day is in the future.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        for (session in if (selInCourse) listOf(MORNING, EVENING) else emptyList()) {
+        if (selPaused) Text("The course was on hold this day.", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (session in if (selInCourse && !selPaused) listOf(MORNING, EVENING) else emptyList()) {
             val items = History.items(dateIso, session, assignments, records, treatments, products, parts)
             Text(
                 (if (session == MORNING) "Morning" else "Evening") + if (items.isNotEmpty()) "  ${items.count { it.done }}/${items.size}" else "",
@@ -356,7 +364,7 @@ private fun DayRow(item: DayItem, note: Note?, canCheck: Boolean, onToggle: () -
 
 @Composable
 private fun AppointmentDialog(initial: Appointment, onSave: (Appointment) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
+    var pickingTime by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(initial.title) }
     var doctor by remember { mutableStateOf(initial.doctor) }
     var notes by remember { mutableStateOf(initial.notes) }
@@ -370,10 +378,7 @@ private fun AppointmentDialog(initial: Appointment, onSave: (Appointment) -> Uni
                 OutlinedTextField(title, { title = it }, label = { Text("What (e.g. Dermatologist)") }, singleLine = true)
                 OutlinedTextField(doctor, { doctor = it }, label = { Text("Doctor or clinic (optional)") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
-                        val parts = time?.split(":")
-                        android.app.TimePickerDialog(ctx, { _, h, m -> time = "%02d:%02d".format(h, m) }, parts?.getOrNull(0)?.toIntOrNull() ?: 9, parts?.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
-                    }) { Text(time ?: "Set time") }
+                    OutlinedButton(onClick = { pickingTime = true }) { Text(time?.let { prettyTime(it) } ?: "Set time") }
                     if (time != null) TextButton(onClick = { time = null }) { Text("No time") }
                 }
                 OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") }, minLines = 2)
@@ -389,4 +394,12 @@ private fun AppointmentDialog(initial: Appointment, onSave: (Appointment) -> Uni
             }
         },
     )
+    if (pickingTime) {
+        TimeWheelDialog(
+            title = "Appointment time",
+            initial = time?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() } ?: java.time.LocalTime.of(9, 0),
+            onConfirm = { t -> time = "%02d:%02d".format(t.hour, t.minute); pickingTime = false },
+            onDismiss = { pickingTime = false },
+        )
+    }
 }

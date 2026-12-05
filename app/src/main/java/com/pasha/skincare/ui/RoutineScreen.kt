@@ -432,60 +432,10 @@ private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (I
     }
 }
 
-/** Sounds for checking treatments. */
+/** Sounds for checking treatments (see Sounds.kt). */
 object DoneSound {
-    /** A short, soft tick. */
-    fun play() {
-        try {
-            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 35)
-            tg.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 130)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tg.release() }, 400)
-        } catch (_: Exception) { }
-    }
-
-    /** A bright little rising fanfare, made from plain sine notes, for when the last treatment is done. */
-    fun fanfare() {
-        Thread {
-            try {
-                val rate = 22050
-                val notes = listOf(
-                    doubleArrayOf(523.25) to 0.14, doubleArrayOf(659.25) to 0.14, doubleArrayOf(783.99) to 0.14,
-                    doubleArrayOf(1046.5, 1318.5, 1568.0) to 0.9,
-                )
-                val data = ArrayList<Short>()
-                for ((freqs, dur) in notes) {
-                    val n = (rate * dur).toInt()
-                    for (i in 0 until n) {
-                        val t = i / rate.toDouble()
-                        val env = minOf(1.0, i / 160.0) * Math.exp(-t * if (dur > 0.5) 3.2 else 7.0)
-                        var v = 0.0
-                        for (f in freqs) v += Math.sin(2 * Math.PI * f * t) * 0.6 + Math.sin(4 * Math.PI * f * t) * 0.18
-                        v = v / freqs.size * env * 0.55
-                        data.add((v * 32767).toInt().coerceIn(-32768, 32767).toShort())
-                    }
-                }
-                val arr = data.toShortArray()
-                val track = android.media.AudioTrack.Builder()
-                    .setAudioAttributes(
-                        android.media.AudioAttributes.Builder()
-                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
-                    )
-                    .setAudioFormat(
-                        android.media.AudioFormat.Builder()
-                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(rate).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build(),
-                    )
-                    .setBufferSizeInBytes(arr.size * 2)
-                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(arr, 0, arr.size)
-                track.play()
-                Thread.sleep(arr.size * 1000L / rate + 250)
-                track.release()
-            } catch (_: Exception) { }
-        }.start()
-    }
+    fun play() = com.pasha.skincare.Sounds.chime()
+    fun fanfare() = com.pasha.skincare.Sounds.fanfare()
 }
 
 private class Spark(val angle: Float, val speed: Float, val size: Float)

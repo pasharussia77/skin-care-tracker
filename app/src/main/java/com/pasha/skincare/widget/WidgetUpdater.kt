@@ -134,6 +134,8 @@ object WidgetUpdater {
         h = max(120, (h * scale).toInt())
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
+        val allDone = n > 0 && k == n && !ui.paused
+        if (allDone) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today)
 
         val showPhotos = DisplayPrefs.showPhotos(ctx)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
@@ -144,6 +146,7 @@ object WidgetUpdater {
         val day = ui.courseDay
         val len = ui.courseLength
         val sub: CharSequence = when {
+            allDone -> "All done ✓"
             day == null -> ""
             ui.paused -> "Paused"
             len != null && day > len -> "Course ended"
@@ -153,7 +156,7 @@ object WidgetUpdater {
                 setSpan(android.text.style.RelativeSizeSpan(0.42f), cut, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        rv.setTextViewText(R.id.sub, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY) || ui.paused) sub else "")
+        rv.setTextViewText(R.id.sub, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY) || ui.paused || allDone) sub else "")
         rv.setTextColor(R.id.sub, ink)
         rv.setTextViewText(R.id.progress, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_COUNT)) "$k / $n" else "")
         rv.setTextColor(R.id.progress, ink)
@@ -285,7 +288,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 val today = LocalDate.now().toString()
                                 val ui = RoutineRepo.snapshot(dao, session, today)
                                 val item = ui.items.getOrNull(index)
-                                if (item != null) RoutineRepo.toggle(dao, session, item.treatmentId, today)
+                                if (item != null) {
+                                    RoutineRepo.toggle(dao, session, item.treatmentId, today)
+                                    if (!item.done) com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { !it.done } == 1)
+                                }
                             }
                         }
                     }
@@ -301,6 +307,37 @@ class WidgetActionReceiver : BroadcastReceiver() {
             } finally {
                 pending.finish()
             }
+        }
+    }
+}
+
+/** A golden glow and scattered sparkles drawn onto the widget sky once everything is done. */
+object Sparkles {
+    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String) {
+        val rnd = java.util.Random(seedText.hashCode().toLong())
+        val glow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                w / 2, h * 0.32f, maxOf(w, h) * 0.7f,
+                intArrayOf(0x66FFD166, 0x00FFD166), null, android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w, h, glow)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val path = android.graphics.Path()
+        repeat(26) {
+            val cx = rnd.nextFloat() * w
+            val cy = rnd.nextFloat() * h
+            val r = (4f + rnd.nextFloat() * 9f) * density
+            paint.color = if (rnd.nextInt(3) == 0) 0xFFFFFFFF.toInt() else 0xFFFFD166.toInt()
+            paint.alpha = 150 + rnd.nextInt(100)
+            // four-pointed star
+            path.reset()
+            path.moveTo(cx, cy - r)
+            path.quadTo(cx, cy, cx + r, cy)
+            path.quadTo(cx, cy, cx, cy + r)
+            path.quadTo(cx, cy, cx - r, cy)
+            path.quadTo(cx, cy, cx, cy - r)
+            canvas.drawPath(path, paint)
         }
     }
 }

@@ -53,8 +53,8 @@ object RoutineRepo {
     }
 
     /** Checks or unchecks one treatment for the given day, keeping a copy of what it was that day. */
-    suspend fun toggle(dao: AppDao, session: String, treatmentId: Long, date: String) {
-        val course = dao.activeCourseOnce() ?: return
+    suspend fun toggle(dao: AppDao, session: String, treatmentId: Long, date: String, courseId: Long? = null) {
+        val course = (if (courseId != null) dao.courseById(courseId) else dao.activeCourseOnce()) ?: return
         val existing = dao.record(date, session, treatmentId)
         val nowDone = existing?.completed != true
         val t = dao.treatmentById(treatmentId) ?: return
@@ -80,27 +80,45 @@ object RoutineRepo {
     }
 }
 
-/** When each routine may be edited freely. Outside these hours the widget is locked. */
+/** When each routine may be edited freely. Outside these hours the widget is locked. Times are saved in settings. */
 object ActiveWindows {
-    private val morning = LocalTime.of(5, 30) to LocalTime.of(11, 0)
-    private val evening = LocalTime.of(15, 0) to LocalTime.of(23, 0)
+    private var prefs: android.content.SharedPreferences? = null
 
-    fun label(session: String): String {
-        val (s, e) = if (session == MORNING) morning else evening
-        return "$s–$e"
+    private val defaults = mapOf(
+        "morning_start" to 5 * 60 + 30, "morning_end" to 11 * 60,
+        "evening_start" to 15 * 60, "evening_end" to 23 * 60,
+    )
+
+    fun init(context: android.content.Context) {
+        prefs = context.applicationContext.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
     }
 
-    fun isActive(session: String, time: LocalTime = LocalTime.now()): Boolean {
-        val (s, e) = if (session == MORNING) morning else evening
-        return !time.isBefore(s) && time.isBefore(e)
+    private fun minutes(key: String): Int = prefs?.getInt(key, defaults.getValue(key)) ?: defaults.getValue(key)
+
+    private fun key(session: String, edge: String) = (if (session == MORNING) "morning_" else "evening_") + edge
+
+    fun start(session: String): LocalTime = minutes(key(session, "start")).let { LocalTime.of(it / 60, it % 60) }
+
+    fun end(session: String): LocalTime = minutes(key(session, "end")).let { LocalTime.of(it / 60, it % 60) }
+
+    fun set(session: String, start: LocalTime, end: LocalTime) {
+        prefs?.edit()
+            ?.putInt(key(session, "start"), start.hour * 60 + start.minute)
+            ?.putInt(key(session, "end"), end.hour * 60 + end.minute)
+            ?.apply()
     }
+
+    fun label(session: String): String = "${start(session)}–${end(session)}"
+
+    fun isActive(session: String, time: LocalTime = LocalTime.now()): Boolean =
+        !time.isBefore(start(session)) && time.isBefore(end(session))
 
     /** Milliseconds timestamp of the next moment a window opens or closes. */
     fun nextBoundaryMillis(now: LocalDateTime = LocalDateTime.now()): Long {
-        val times = listOf(morning.first, morning.second, evening.first, evening.second)
+        val times = listOf(start(MORNING), end(MORNING), start(EVENING), end(EVENING)).sorted()
         val today = now.toLocalDate()
         val next = times.map { LocalDateTime.of(today, it) }.firstOrNull { it.isAfter(now) }
-            ?: LocalDateTime.of(today.plusDays(1), morning.first)
+            ?: LocalDateTime.of(today.plusDays(1), times.first())
         return next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 }

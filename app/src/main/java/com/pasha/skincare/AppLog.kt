@@ -70,6 +70,9 @@ class SkinCareApp : Application() {
         super.onCreate()
         AppLog.init(this)
         AppLog.installCrashHandler()
+        ActiveWindows.init(this)
+        Reminders.ensureChannel(this)
+        Reminders.scheduleNext(this)
         AppLog.i("App", "Started")
     }
 }

@@ -62,9 +62,12 @@ object WidgetUpdater {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
             if (ids.isEmpty()) continue
             val ui = RoutineRepo.snapshot(dao, session, today)
+            val noted = dao.allNotesOnce()
+                .filter { it.date == today && it.session == session && !it.isEmpty() }
+                .map { it.treatmentId }.toSet()
             for (id in ids) {
                 try {
-                    render(ctx, mgr, id, session, ui)
+                    render(ctx, mgr, id, session, ui, noted, today)
                 } catch (e: Exception) {
                     AppLog.e("Widget", "render failed for widget $id ($session)", e)
                 }
@@ -98,7 +101,18 @@ object WidgetUpdater {
         )
     }
 
-    private fun render(ctx: Context, mgr: AppWidgetManager, id: Int, session: String, ui: RoutineUi) {
+    private fun noteIntent(ctx: Context, session: String, treatmentId: Long, date: String): PendingIntent {
+        val intent = Intent(ctx, com.pasha.skincare.NoteActivity::class.java).apply {
+            data = Uri.parse("skincare://note/$session/$treatmentId/$date")
+            putExtra("session", session)
+            putExtra("treatmentId", treatmentId)
+            putExtra("date", date)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return PendingIntent.getActivity(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun render(ctx: Context, mgr: AppWidgetManager, id: Int, session: String, ui: RoutineUi, noted: Set<Long>, today: String) {
         val morning = session == MORNING
         val items = ui.items
         val n = items.size
@@ -124,7 +138,13 @@ object WidgetUpdater {
 
         rv.setTextViewText(R.id.title, if (morning) "MORNING" else "EVENING")
         rv.setTextColor(R.id.title, ink)
-        val sub = if (ui.courseDay != null) "Day ${ui.courseDay} of ${ui.courseLength}" else ""
+        val day = ui.courseDay
+        val len = ui.courseLength
+        val sub = when {
+            day == null -> ""
+            len != null && day > len -> "Course ended"
+            else -> "Day $day of $len"
+        }
         rv.setTextViewText(R.id.sub, sub)
         rv.setTextColor(R.id.sub, ink)
         rv.setTextViewText(R.id.progress, "$k / $n")
@@ -180,6 +200,12 @@ object WidgetUpdater {
             row.setTextColor(R.id.row_sub, ink)
             row.setImageViewResource(R.id.row_check, if (item.done) checkOn else checkOff)
             row.setOnClickPendingIntent(R.id.row_root, actionIntent(ctx, ACTION_TOGGLE, session, index))
+            row.setImageViewResource(R.id.row_note, if (item.treatmentId in noted) R.drawable.ic_note_on else R.drawable.ic_note_off)
+            row.setInt(R.id.row_note, "setColorFilter", ink)
+            row.setOnClickPendingIntent(
+                R.id.row_note,
+                if (locked) actionIntent(ctx, ACTION_TOGGLE, session, -1) else noteIntent(ctx, session, item.treatmentId, today),
+            )
             rv.addView(R.id.rows, row)
         }
 

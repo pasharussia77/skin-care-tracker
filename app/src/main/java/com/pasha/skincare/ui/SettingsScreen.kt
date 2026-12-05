@@ -117,7 +117,7 @@ private fun SettingsHome(open: (String) -> Unit) {
 }
 
 @Composable
-private fun Header(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
+internal fun Header(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +129,7 @@ private fun Header(title: String, onBack: () -> Unit, action: (@Composable () ->
 }
 
 @Composable
-private fun <T> Picker(label: String, items: List<T>, selected: T?, text: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Picker(label: String, items: List<T>, selected: T?, text: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {

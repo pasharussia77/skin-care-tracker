@@ -21,6 +21,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.pasha.skincare.RoutineItem
+import java.time.LocalDate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +55,10 @@ fun RoutineScreen(vm: AppViewModel) {
     val dark = SkyRenderer.inkIsDark(k, n, morning)
     val accent = Color(SkyRenderer.accent(morning))
     val rowFill = Color.White.copy(alpha = if (dark) 0.36f else 0.14f)
+    val notes by vm.notes.collectAsStateWithLifecycle()
+    val course by vm.course.collectAsStateWithLifecycle()
+    val today = LocalDate.now().toString()
+    var noteFor by remember { mutableStateOf<RoutineItem?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
@@ -71,7 +82,13 @@ fun RoutineScreen(vm: AppViewModel) {
                         if (morning) "MORNING" else "EVENING",
                         color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 3.sp,
                     )
-                    val sub = if (ui.courseDay != null) "Day ${ui.courseDay} of ${ui.courseLength}" else ""
+                    val day = ui.courseDay
+                    val len = ui.courseLength
+                    val sub = when {
+                        day == null -> ""
+                        len != null && day > len -> "Course ended"
+                        else -> "Day $day of $len"
+                    }
                     Text(sub, color = ink.copy(alpha = 0.8f), fontSize = 12.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -126,6 +143,21 @@ fun RoutineScreen(vm: AppViewModel) {
                                     maxLines = 2,
                                 )
                             }
+                            val hasNote = notes.any { it.date == today && it.session == ui.session && it.treatmentId == item.treatmentId }
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .clickable { noteFor = item },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Default.Edit, contentDescription = "Note",
+                                    tint = if (hasNote) accent else ink.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(if (hasNote) 24.dp else 20.dp),
+                                )
+                            }
+                            Box(Modifier.width(6.dp))
                             Box(
                                 Modifier
                                     .size(30.dp)
@@ -143,5 +175,21 @@ fun RoutineScreen(vm: AppViewModel) {
                 }
             }
         }
+    }
+    noteFor?.let { item ->
+        val existing = notes.firstOrNull { it.date == today && it.session == ui.session && it.treatmentId == item.treatmentId }
+        NoteDialog(
+            title = item.title,
+            subtitle = (if (morning) "Morning" else "Evening") + " · today",
+            existing = existing,
+            onSave = { texts ->
+                course?.let { vm.saveNote(it.id, today, ui.session, item.treatmentId, texts) }
+                noteFor = null
+            },
+            onDelete = if (existing != null) {
+                { vm.deleteNote(today, ui.session, item.treatmentId); noteFor = null }
+            } else null,
+            onDismiss = { noteFor = null },
+        )
     }
 }

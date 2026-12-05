@@ -55,7 +55,7 @@ fun SkinApp(vm: AppViewModel) {
             when (tab) {
                 0 -> RoutineScreen(vm)
                 1 -> ComingSoon("Calendar")
-                2 -> ComingSoon("Notes")
+                2 -> NotesScreen(vm)
                 else -> SettingsScreen(vm)
             }
         }

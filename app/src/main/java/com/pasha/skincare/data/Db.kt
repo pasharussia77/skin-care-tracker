@@ -9,6 +9,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -156,6 +158,81 @@ interface AppDao {
     @Query("SELECT * FROM DailyRecord ORDER BY id DESC LIMIT :limit")
     suspend fun recentRecords(limit: Int): List<DailyRecord>
 
+    // Courses (all, history)
+    @Query("SELECT * FROM Course ORDER BY id DESC")
+    fun allCourses(): Flow<List<Course>>
+
+    @Query("SELECT * FROM Course ORDER BY id")
+    suspend fun allCoursesOnce(): List<Course>
+
+    @Query("SELECT * FROM Course WHERE id = :id")
+    suspend fun courseById(id: Long): Course?
+
+    @Query("UPDATE Course SET status = 'COMPLETED' WHERE id = :id")
+    suspend fun completeCourse(id: Long)
+
+    @Query("SELECT * FROM Assignment WHERE courseId = :courseId ORDER BY id")
+    fun assignmentsForCourse(courseId: Long): Flow<List<Assignment>>
+
+    @Query("SELECT * FROM Assignment WHERE courseId = :courseId AND validTo IS NULL ORDER BY session, position, id")
+    suspend fun openAssignmentsOfCourse(courseId: Long): List<Assignment>
+
+    @Query("UPDATE Assignment SET validTo = :validTo WHERE courseId = :courseId AND validTo IS NULL")
+    suspend fun closeOpenAssignmentsOfCourse(courseId: Long, validTo: String)
+
+    @Query("SELECT * FROM DailyRecord WHERE courseId = :courseId")
+    fun recordsForCourse(courseId: Long): Flow<List<DailyRecord>>
+
+    @Query("SELECT * FROM DailyRecord ORDER BY id")
+    suspend fun allRecordsOnce(): List<DailyRecord>
+
+    // Notes
+    @Query("SELECT * FROM Note ORDER BY date DESC, id DESC")
+    fun notes(): Flow<List<Note>>
+
+    @Query("SELECT * FROM Note ORDER BY id")
+    suspend fun allNotesOnce(): List<Note>
+
+    @Query("SELECT * FROM Note WHERE date = :date AND session = :session AND treatmentId = :treatmentId LIMIT 1")
+    suspend fun noteFor(date: String, session: String, treatmentId: Long): Note?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNote(n: Note): Long
+
+    @Query("DELETE FROM Note WHERE id = :id")
+    suspend fun deleteNote(id: Long)
+
+    // Backup and restore
+    @Query("SELECT * FROM ChangeLog ORDER BY id")
+    suspend fun allLogsOnce(): List<ChangeLog>
+
+    @Query("SELECT * FROM ChangeLog ORDER BY id DESC")
+    fun allLogs(): Flow<List<ChangeLog>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreBodyParts(list: List<BodyPart>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreProducts(list: List<Product>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreTreatments(list: List<Treatment>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreCourses(list: List<Course>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreAssignments(list: List<Assignment>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreRecords(list: List<DailyRecord>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreNotes(list: List<Note>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreLogs(list: List<ChangeLog>)
+
     // Change log
     @Insert
     suspend fun insertLog(l: ChangeLog)
@@ -167,9 +244,9 @@ interface AppDao {
 @Database(
     entities = [
         BodyPart::class, Product::class, Treatment::class, Course::class,
-        Assignment::class, DailyRecord::class, ChangeLog::class,
+        Assignment::class, DailyRecord::class, ChangeLog::class, Note::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -185,7 +262,22 @@ abstract class AppDb : RoomDatabase() {
                     context.applicationContext,
                     AppDb::class.java,
                     "skincare.db",
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
+    }
+}
+
+/** Version 2 adds the Note table. Nothing else changes, so existing data is kept. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `Note` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`courseId` INTEGER NOT NULL, `date` TEXT NOT NULL, `session` TEXT NOT NULL, " +
+                "`treatmentId` INTEGER NOT NULL, `positive` TEXT NOT NULL, `negative` TEXT NOT NULL, " +
+                "`side` TEXT NOT NULL, `general` TEXT NOT NULL, `other` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_Note_date_session_treatmentId` ON `Note` (`date`, `session`, `treatmentId`)"
+        )
     }
 }

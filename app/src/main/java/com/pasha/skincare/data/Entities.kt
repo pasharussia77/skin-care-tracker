@@ -84,3 +84,23 @@ data class ChangeLog(
     val at: Long,
     val text: String,
 )
+
+// ---- Notes (the treatment journal) ----
+// One note per treatment per session per day, with five category fields.
+
+@Entity(indices = [Index(value = ["date", "session", "treatmentId"], unique = true)])
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val date: String,
+    val session: String,
+    val treatmentId: Long,
+    val positive: String,
+    val negative: String,
+    val side: String,
+    val general: String,
+    val other: String,
+    val updatedAt: Long,
+) {
+    fun isEmpty() = positive.isBlank() && negative.isBlank() && side.isBlank() && general.isBlank() && other.isBlank()
+}

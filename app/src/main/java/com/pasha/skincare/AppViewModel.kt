@@ -49,20 +49,21 @@ data class RoutineUi(
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = AppDb.get(app).dao()
 
-    // Default active windows (becomes a setting in a later step).
-    private val morningStart = LocalTime.of(5, 30)
-    private val morningEnd = LocalTime.of(11, 0)
-    private val eveningStart = LocalTime.of(15, 0)
-    private val eveningEnd = LocalTime.of(23, 0)
-
     val bodyParts = dao.bodyParts().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val products = dao.products().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val treatments = dao.treatments().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val course: StateFlow<Course?> = dao.activeCourse().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val allBodyParts = dao.allBodyParts().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val allProducts = dao.allProducts().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val allTreatments = dao.allTreatments().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allBodyParts = dao.allBodyParts().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allProducts = dao.allProducts().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allTreatments = dao.allTreatments().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val notes = dao.notes().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allCourses = dao.allCourses().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allLogs = dao.allLogs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun assignmentsForCourse(courseId: Long) = dao.assignmentsForCourse(courseId)
+    fun recordsForCourse(courseId: Long) = dao.recordsForCourse(courseId)
 
     private val todayFlow = flow {
         while (true) {
@@ -108,10 +109,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun autoSessionNow(): String {
         val now = LocalTime.now()
         return when {
-            !now.isBefore(morningStart) && now.isBefore(morningEnd) -> MORNING
-            !now.isBefore(eveningStart) && now.isBefore(eveningEnd) -> EVENING
-            now.isBefore(morningStart) -> MORNING
-            now.isBefore(eveningStart) -> EVENING
+            ActiveWindows.isActive(MORNING, now) -> MORNING
+            ActiveWindows.isActive(EVENING, now) -> EVENING
+            now.isBefore(ActiveWindows.start(MORNING)) -> MORNING
+            now.isBefore(ActiveWindows.start(EVENING)) -> EVENING
             else -> MORNING // after the evening window: next session is tomorrow morning
         }
     }
@@ -134,6 +135,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggle(item: RoutineItem) {
         viewModelScope.launch {
             RoutineRepo.toggle(dao, currentSession.value, item.treatmentId, LocalDate.now().toString())
+            refreshWidgets()
+        }
+    }
+
+    /** Checks or unchecks any day's treatment (used by the calendar to correct history). */
+    fun toggleOn(courseId: Long, date: String, session: String, treatmentId: Long) {
+        viewModelScope.launch {
+            RoutineRepo.toggle(dao, session, treatmentId, date, courseId)
+            refreshWidgets()
+        }
+    }
+
+    fun saveNote(courseId: Long, date: String, session: String, treatmentId: Long, texts: List<String>) {
+        viewModelScope.launch {
+            NotesRepo.save(dao, courseId, date, session, treatmentId, texts)
+            refreshWidgets()
+        }
+    }
+
+    fun deleteNote(date: String, session: String, treatmentId: Long) {
+        viewModelScope.launch {
+            NotesRepo.delete(dao, date, session, treatmentId)
             refreshWidgets()
         }
     }
@@ -222,6 +245,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val c = dao.activeCourseOnce() ?: return@launch
             dao.updateCourse(c.copy(name = name.trim(), startDate = startDate, durationDays = durationDays))
             log("Course changed: ${name.trim()}, start $startDate, $durationDays days")
+        }
+    }
+
+    /** Adds days to the active course. */
+    fun extendCourse(extraDays: Int) {
+        viewModelScope.launch {
+            val c = dao.activeCourseOnce() ?: return@launch
+            dao.updateCourse(c.copy(durationDays = c.durationDays + extraDays))
+            log("Course extended by $extraDays days")
+        }
+    }
+
+    /** Marks the active course completed (kept in Previous Courses) and starts a new one. */
+    fun startNewCourse(name: String, startDate: String, durationDays: Int, copyRoutines: Boolean) {
+        viewModelScope.launch {
+            val old = dao.activeCourseOnce()
+            val open = if (old != null) dao.openAssignmentsOfCourse(old.id) else emptyList()
+            if (old != null) {
+                val end = LocalDate.parse(old.startDate).plusDays(old.durationDays.toLong() - 1)
+                val today = LocalDate.now()
+                dao.closeOpenAssignmentsOfCourse(old.id, (if (end.isBefore(today)) end else today).toString())
+                dao.completeCourse(old.id)
+            }
+            val newId = dao.insertCourse(Course(name = name.trim(), startDate = startDate, durationDays = durationDays))
+            if (copyRoutines) {
+                open.forEach {
+                    dao.insertAssignment(
+                        Assignment(courseId = newId, session = it.session, treatmentId = it.treatmentId, position = it.position, validFrom = startDate),
+                    )
+                }
+            }
+            log("New course started: ${name.trim()}, start $startDate, $durationDays days" + if (old != null) " (previous course completed)" else "")
         }
     }
 

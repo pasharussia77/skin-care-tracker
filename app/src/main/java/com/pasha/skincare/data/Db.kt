@@ -99,6 +99,22 @@ interface AppDao {
     @Query("UPDATE Assignment SET position = :position WHERE id = :id")
     suspend fun setPosition(id: Long, position: Int)
 
+    // Removing (archiving) library items. Past daily records keep their own copies, so history is untouched.
+    @Query("UPDATE Product SET archived = 1 WHERE id = :id")
+    suspend fun archiveProduct(id: Long)
+
+    @Query("UPDATE Treatment SET archived = 1 WHERE id = :id")
+    suspend fun archiveTreatment(id: Long)
+
+    @Query("UPDATE Treatment SET archived = 1 WHERE productId = :productId")
+    suspend fun archiveTreatmentsOfProduct(productId: Long)
+
+    @Query("SELECT id FROM Treatment WHERE productId = :productId AND archived = 0")
+    suspend fun treatmentIdsOfProduct(productId: Long): List<Long>
+
+    @Query("UPDATE Assignment SET validTo = :validTo WHERE treatmentId = :treatmentId AND (validTo IS NULL OR validTo > :validTo)")
+    suspend fun closeAssignmentsOfTreatment(treatmentId: Long, validTo: String)
+
     // Daily records
     @Query("SELECT * FROM DailyRecord WHERE date = :date AND session = :session")
     fun records(date: String, session: String): Flow<List<DailyRecord>>

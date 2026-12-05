@@ -193,6 +193,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Removes a treatment from the lists and from every routine starting today. Past days stay in history. */
+    fun deleteTreatment(t: Treatment) {
+        viewModelScope.launch {
+            val yesterday = LocalDate.now().minusDays(1).toString()
+            dao.closeAssignmentsOfTreatment(t.id, yesterday)
+            dao.archiveTreatment(t.id)
+            log("Deleted treatment #${t.id}")
+        }
+    }
+
+    /** Removes a medicine/product and its treatments the same way. */
+    fun deleteProduct(p: Product) {
+        viewModelScope.launch {
+            val yesterday = LocalDate.now().minusDays(1).toString()
+            val ids = dao.treatmentIdsOfProduct(p.id)
+            ids.forEach { dao.closeAssignmentsOfTreatment(it, yesterday) }
+            dao.archiveTreatmentsOfProduct(p.id)
+            dao.archiveProduct(p.id)
+            log("Deleted medicine/product: ${p.name} (and ${ids.size} treatment(s))")
+        }
+    }
+
     // ---- Course ----
 
     fun saveCourse(name: String, startDate: String, durationDays: Int) {

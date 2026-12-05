@@ -1,7 +1,22 @@
 package com.pasha.skincare.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +31,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -127,6 +141,29 @@ private fun <T> Picker(label: String, items: List<T>, selected: T?, text: (T) ->
     }
 }
 
+@Composable
+private fun ConfirmDelete(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(); onDismiss() }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DeleteButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text("Delete") }
+}
+
 // ---- Body parts ----
 
 @Composable
@@ -171,7 +208,9 @@ private fun BodyPartsScreen(vm: AppViewModel, back: () -> Unit) {
 @Composable
 private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
     val products by vm.products.collectAsStateWithLifecycle()
+    val allTreatments by vm.treatments.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Product?>(null) }
+    var deleting by remember { mutableStateOf<Product?>(null) }
     var adding by remember { mutableStateOf(false) }
     Header("Medicines and Products", back) { TextButton(onClick = { adding = true }) { Text("+ Add") } }
     LazyColumn(Modifier.padding(horizontal = 16.dp)) {
@@ -182,6 +221,16 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
             }
             HorizontalDivider()
         }
+    }
+    deleting?.let { p ->
+        val n = allTreatments.count { it.productId == p.id }
+        ConfirmDelete(
+            title = "Delete ${p.name}?",
+            message = (if (n > 0) "Its $n treatment(s) will be deleted too. " else "") +
+                "They disappear from the lists and from routines starting today. Past days stay in your history.",
+            onConfirm = { vm.deleteProduct(p) },
+            onDismiss = { deleting = null },
+        )
     }
     if (adding || editing != null) {
         val current = editing
@@ -196,6 +245,7 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(desc, { desc = it }, label = { Text("Description (optional)") })
                     Text("Photos come in a later step.", fontSize = 12.sp)
+                    if (current != null) DeleteButton { deleting = current; close() }
                 }
             },
             confirmButton = {
@@ -220,6 +270,7 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
     val parts by vm.bodyParts.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Treatment?>(null) }
+    var deleting by remember { mutableStateOf<Treatment?>(null) }
     var adding by remember { mutableStateOf(false) }
     Header("Treatments", back) { TextButton(onClick = { adding = true }) { Text("+ Add") } }
     if (parts.isEmpty() || products.isEmpty()) {
@@ -243,6 +294,14 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
             HorizontalDivider()
         }
     }
+    deleting?.let { t ->
+        ConfirmDelete(
+            title = "Delete this treatment?",
+            message = "It disappears from the lists and from routines starting today. Past days stay in your history.",
+            onConfirm = { vm.deleteTreatment(t) },
+            onDismiss = { deleting = null },
+        )
+    }
     if ((adding || editing != null) && parts.isNotEmpty() && products.isNotEmpty()) {
         val current = editing
         var part by remember(current) { mutableStateOf(parts.firstOrNull { it.id == current?.bodyPartId }) }
@@ -259,6 +318,7 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
                     Picker("Medicine / product", products, product, { it.name }) { product = it }
                     OutlinedTextField(procedure, { procedure = it }, label = { Text("How to apply") })
                     OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true)
+                    if (current != null) DeleteButton { deleting = current; close() }
                 }
             },
             confirmButton = {
@@ -333,34 +393,78 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
     }
     Header(if (session == MORNING) "Morning Routine" else "Evening Routine", back)
     if (!loaded) return
-    LazyColumn(Modifier.padding(horizontal = 16.dp).weight(1f)) {
-        item { Text("In this routine (changes start today)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp)) }
-        if (selected.isEmpty()) item { Text("Nothing yet. Add treatments from the list below.", fontSize = 13.sp) }
-        items(selected.toList(), key = { "in$it" }) { id ->
-            val index = selected.indexOf(id)
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label(id), Modifier.weight(1f))
-                IconButton(enabled = index > 0, onClick = {
-                    selected.removeAt(index); selected.add(index - 1, id)
-                }) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Up") }
-                IconButton(enabled = index < selected.size - 1, onClick = {
-                    selected.removeAt(index); selected.add(index + 1, id)
-                }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Down") }
-                IconButton(onClick = { selected.remove(id) }) { Icon(Icons.Default.Close, contentDescription = "Remove") }
-            }
-            HorizontalDivider()
+    val haptic = LocalHapticFeedback.current
+    val slotPx = with(LocalDensity.current) { 57.dp.toPx() }
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    Column(Modifier.padding(horizontal = 16.dp).weight(1f).verticalScroll(rememberScrollState())) {
+        Text("In this routine (changes start today)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp))
+        if (selected.isEmpty()) {
+            Text("Nothing yet. Add treatments from the list below.", fontSize = 13.sp)
+        } else {
+            Text(
+                "Press and hold a treatment, then drag it up or down.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
         }
-        item { Text("Available treatments", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)) }
-        val available = treatments.filter { it.id !in selected }
-        if (available.isEmpty()) item { Text("No other treatments. Create more in the Treatments Library.", fontSize = 13.sp) }
-        items(available, key = { "av${it.id}" }) { t ->
-            Row(
-                Modifier.fillMaxWidth().clickable { selected.add(t.id) }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("+  ${label(t.id)}")
+        selected.toList().forEach { id ->
+            key(id) {
+                val dragging = dragId == id
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(57.dp)
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer { translationY = if (dragging) dragY else 0f }
+                        .shadow(if (dragging) 6.dp else 0.dp)
+                        .background(if (dragging) MaterialTheme.colorScheme.surface else Color.Transparent)
+                        .pointerInput(id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragId = id
+                                    dragY = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragY += amount.y
+                                    val idx = selected.indexOf(id)
+                                    if (dragY > slotPx / 2 && idx in 0 until selected.size - 1) {
+                                        selected.removeAt(idx); selected.add(idx + 1, id)
+                                        dragY -= slotPx
+                                    } else if (dragY < -slotPx / 2 && idx > 0) {
+                                        selected.removeAt(idx); selected.add(idx - 1, id)
+                                        dragY += slotPx
+                                    }
+                                },
+                                onDragEnd = { dragId = null; dragY = 0f },
+                                onDragCancel = { dragId = null; dragY = 0f },
+                            )
+                        },
+                ) {
+                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("☰", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+                        Text(label(id), Modifier.weight(1f))
+                        IconButton(onClick = { selected.remove(id) }) { Icon(Icons.Default.Close, contentDescription = "Remove") }
+                    }
+                    HorizontalDivider()
+                }
             }
-            HorizontalDivider()
+        }
+        Text("Available treatments", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+        val available = treatments.filter { it.id !in selected }
+        if (available.isEmpty()) Text("No other treatments. Create more in the Treatments Library.", fontSize = 13.sp)
+        available.forEach { t ->
+            key("av${t.id}") {
+                Row(
+                    Modifier.fillMaxWidth().clickable { selected.add(t.id) }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("+  ${label(t.id)}")
+                }
+                HorizontalDivider()
+            }
         }
     }
     Button(

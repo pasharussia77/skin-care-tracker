@@ -109,9 +109,43 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRecord(r: DailyRecord): Long
 
+    // One-shot reads (used by widgets and the diagnostic report)
+    @Query("SELECT * FROM BodyPart")
+    suspend fun allBodyPartsOnce(): List<BodyPart>
+
+    @Query("SELECT * FROM Product")
+    suspend fun allProductsOnce(): List<Product>
+
+    @Query("SELECT * FROM Treatment")
+    suspend fun allTreatmentsOnce(): List<Treatment>
+
+    @Query("SELECT * FROM DailyRecord WHERE date = :date AND session = :session")
+    suspend fun recordsOnce(date: String, session: String): List<DailyRecord>
+
+    @Query("SELECT * FROM Assignment ORDER BY id")
+    suspend fun allAssignmentsOnce(): List<Assignment>
+
+    @Query("SELECT COUNT(*) FROM Product")
+    suspend fun productCount(): Int
+
+    @Query("SELECT COUNT(*) FROM Treatment")
+    suspend fun treatmentCount(): Int
+
+    @Query("SELECT COUNT(*) FROM Assignment")
+    suspend fun assignmentCount(): Int
+
+    @Query("SELECT COUNT(*) FROM DailyRecord")
+    suspend fun recordCount(): Int
+
+    @Query("SELECT * FROM DailyRecord ORDER BY id DESC LIMIT :limit")
+    suspend fun recentRecords(limit: Int): List<DailyRecord>
+
     // Change log
     @Insert
     suspend fun insertLog(l: ChangeLog)
+
+    @Query("SELECT * FROM ChangeLog ORDER BY id DESC LIMIT :limit")
+    suspend fun recentLogs(limit: Int): List<ChangeLog>
 }
 
 @Database(

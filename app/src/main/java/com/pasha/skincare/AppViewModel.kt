@@ -8,9 +8,9 @@ import com.pasha.skincare.data.Assignment
 import com.pasha.skincare.data.BodyPart
 import com.pasha.skincare.data.ChangeLog
 import com.pasha.skincare.data.Course
-import com.pasha.skincare.data.DailyRecord
 import com.pasha.skincare.data.Product
 import com.pasha.skincare.data.Treatment
+import com.pasha.skincare.widget.WidgetUpdater
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 
 const val MORNING = "MORNING"
 const val EVENING = "EVENING"
@@ -97,22 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 allBodyParts,
                 dao.records(d, s),
             ) { assignments, trs, prs, bps, recs ->
-                val items = assignments.mapNotNull { a ->
-                    val t = trs.firstOrNull { it.id == a.treatmentId } ?: return@mapNotNull null
-                    val product = prs.firstOrNull { it.id == t.productId }
-                    val part = bps.firstOrNull { it.id == t.bodyPartId }
-                    val done = recs.firstOrNull { it.treatmentId == t.id }?.completed == true
-                    RoutineItem(
-                        treatmentId = t.id,
-                        icon = part?.icon ?: "•",
-                        title = t.name?.takeIf { it.isNotBlank() } ?: (product?.name ?: "Treatment"),
-                        subtitle = listOfNotNull(part?.name, t.procedure.takeIf { it.isNotBlank() })
-                            .joinToString(" · "),
-                        done = done,
-                    )
-                }
-                val day = (ChronoUnit.DAYS.between(LocalDate.parse(c.startDate), LocalDate.parse(d)) + 1).toInt()
-                RoutineUi(s, c.name, day, c.durationDays, items)
+                RoutineRepo.buildUi(s, c, d, assignments, trs, prs, bps, recs)
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoutineUi(MORNING, null, null, null, emptyList()))
@@ -149,32 +133,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(item: RoutineItem) {
         viewModelScope.launch {
-            val c = dao.activeCourseOnce() ?: return@launch
-            val date = LocalDate.now().toString()
-            val session = currentSession.value
-            val existing = dao.record(date, session, item.treatmentId)
-            val nowDone = existing?.completed != true
-            val t = dao.treatmentById(item.treatmentId) ?: return@launch
-            val product = dao.productById(t.productId)
-            val part = dao.bodyPartById(t.bodyPartId)
-            dao.upsertRecord(
-                DailyRecord(
-                    id = existing?.id ?: 0,
-                    courseId = c.id,
-                    date = date,
-                    session = session,
-                    treatmentId = t.id,
-                    completed = nowDone,
-                    completedAt = if (nowDone) System.currentTimeMillis() else null,
-                    bodyPartName = part?.name ?: "",
-                    bodyPartIcon = part?.icon ?: "",
-                    productName = product?.name ?: "",
-                    procedure = t.procedure,
-                    treatmentName = t.name,
-                ),
-            )
+            RoutineRepo.toggle(dao, currentSession.value, item.treatmentId, LocalDate.now().toString())
+            refreshWidgets()
         }
     }
+
+    private fun refreshWidgets() = WidgetUpdater.updateAll(getApplication())
+
+    suspend fun buildReport(): String = DiagnosticReport.build(getApplication())
 
     // ---- Libraries ----
 
@@ -278,5 +244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun log(text: String) {
         dao.insertLog(ChangeLog(at = System.currentTimeMillis(), text = text))
+        AppLog.i("Change", text)
+        refreshWidgets()
     }
 }

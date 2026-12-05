@@ -33,6 +33,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.pasha.skincare.AppLog
+import com.pasha.skincare.DiagnosticReport
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +71,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "course" -> CourseScreen(vm) { screen = "home" }
             "morning" -> RoutineEditor(vm, MORNING) { screen = "home" }
             "evening" -> RoutineEditor(vm, EVENING) { screen = "home" }
+            "diagnostics" -> DiagnosticsScreen(vm) { screen = "home" }
         }
     }
 }
@@ -81,6 +87,7 @@ private fun SettingsHome(open: (String) -> Unit) {
             "course" to "Current Course",
             "morning" to "Morning Routine",
             "evening" to "Evening Routine",
+            "diagnostics" to "Diagnostic report",
         ).forEach { (key, label) ->
             Card(Modifier.fillMaxWidth().clickable { open(key) }) {
                 Text(label, Modifier.padding(16.dp), fontSize = 16.sp)
@@ -360,4 +367,56 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
         onClick = { vm.setRoutine(session, selected.toList()); back() },
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) { Text("Save routine") }
+}
+
+// ---- Diagnostic report ----
+
+@Composable
+private fun DiagnosticsScreen(vm: AppViewModel, back: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Header("Diagnostic report", back)
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Creates a text file that describes what the app is doing inside: version, phone, data counts, " +
+                "widgets, recent changes, and any errors or crashes. Send the file to Claude in the chat so " +
+                "problems can be found. It does not include photos.",
+            fontSize = 14.sp,
+        )
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        DiagnosticReport.share(context, vm.buildReport())
+                        status = "Report created. Choose where to send or save it."
+                    } catch (e: Exception) {
+                        AppLog.e("Report", "Could not create report", e)
+                        status = "Could not create the report: ${e.message}"
+                    }
+                    busy = false
+                }
+            },
+        ) { Text("Create and share report") }
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        val name = DiagnosticReport.saveToDownloads(context, vm.buildReport())
+                        status = if (name != null) "Saved to Downloads as $name" else "Saving to Downloads needs Android 10 or newer. Use the share button."
+                    } catch (e: Exception) {
+                        AppLog.e("Report", "Could not save report", e)
+                        status = "Could not save the report: ${e.message}"
+                    }
+                    busy = false
+                }
+            },
+        ) { Text("Save to Downloads") }
+        if (status.isNotEmpty()) Text(status, fontSize = 13.sp)
+    }
 }

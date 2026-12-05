@@ -1,0 +1,247 @@
+package com.pasha.skincare.widget
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
+import com.pasha.skincare.ActiveWindows
+import com.pasha.skincare.AppLog
+import com.pasha.skincare.EVENING
+import com.pasha.skincare.MORNING
+import com.pasha.skincare.R
+import com.pasha.skincare.RoutineRepo
+import com.pasha.skincare.RoutineUi
+import com.pasha.skincare.data.AppDb
+import com.pasha.skincare.ui.SkyRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.max
+import kotlin.math.min
+
+const val ACTION_TOGGLE = "com.pasha.skincare.widget.TOGGLE"
+const val ACTION_UNLOCK = "com.pasha.skincare.widget.UNLOCK"
+const val ACTION_REFRESH = "com.pasha.skincare.widget.REFRESH"
+
+object WidgetUpdater {
+    private const val MAX_ROWS = 8
+    private const val PREFS = "widgets"
+
+    fun updateAll(context: Context) {
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                updateAllNow(app)
+            } catch (e: Exception) {
+                AppLog.e("Widget", "updateAll failed", e)
+            }
+        }
+    }
+
+    suspend fun updateAllNow(ctx: Context) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val dao = AppDb.get(ctx).dao()
+        val today = LocalDate.now().toString()
+        val targets = listOf(
+            MorningWidgetProvider::class.java to MORNING,
+            EveningWidgetProvider::class.java to EVENING,
+        )
+        for ((cls, session) in targets) {
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+            if (ids.isEmpty()) continue
+            val ui = RoutineRepo.snapshot(dao, session, today)
+            for (id in ids) {
+                try {
+                    render(ctx, mgr, id, session, ui)
+                } catch (e: Exception) {
+                    AppLog.e("Widget", "render failed for widget $id ($session)", e)
+                }
+            }
+            AppLog.i("Widget", "Updated ${ids.size} $session widget(s): ${ui.items.count { it.done }}/${ui.items.size} done")
+        }
+        scheduleNextBoundary(ctx)
+    }
+
+    fun isUnlocked(ctx: Context, session: String): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("unlock_$session", null) ==
+            LocalDate.now().toString()
+
+    fun unlockForToday(ctx: Context, session: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("unlock_$session", LocalDate.now().toString()).apply()
+    }
+
+    fun isLocked(ctx: Context, session: String): Boolean =
+        !ActiveWindows.isActive(session, LocalTime.now()) && !isUnlocked(ctx, session)
+
+    private fun actionIntent(ctx: Context, action: String, session: String, index: Int): PendingIntent {
+        val intent = Intent(ctx, WidgetActionReceiver::class.java).apply {
+            this.action = action
+            data = Uri.parse("skincare://widget/$session/$action/$index")
+            putExtra("session", session)
+            putExtra("index", index)
+        }
+        return PendingIntent.getBroadcast(
+            ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun render(ctx: Context, mgr: AppWidgetManager, id: Int, session: String, ui: RoutineUi) {
+        val morning = session == MORNING
+        val items = ui.items
+        val n = items.size
+        val k = items.count { it.done }
+        val dark = SkyRenderer.inkIsDark(k, n, morning)
+        val ink = SkyRenderer.inkColor(k, n, morning)
+
+        // Sky picture sized to this widget, kept small enough for the widget system.
+        val opts = mgr.getAppWidgetOptions(id)
+        val density = ctx.resources.displayMetrics.density
+        val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 300
+        val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 500
+        var w = (wDp * density).toInt()
+        var h = (hDp * density).toInt()
+        val scale = min(1f, 900f / max(w, h))
+        w = max(120, (w * scale).toInt())
+        h = max(120, (h * scale).toInt())
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
+
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
+        rv.setImageViewBitmap(R.id.bg, bitmap)
+
+        rv.setTextViewText(R.id.title, if (morning) "MORNING" else "EVENING")
+        rv.setTextColor(R.id.title, ink)
+        val sub = if (ui.courseDay != null) "Day ${ui.courseDay} of ${ui.courseLength}" else ""
+        rv.setTextViewText(R.id.sub, sub)
+        rv.setTextColor(R.id.sub, ink)
+        rv.setTextViewText(R.id.progress, "$k / $n")
+        rv.setTextColor(R.id.progress, ink)
+
+        val inWindow = ActiveWindows.isActive(session, LocalTime.now())
+        val locked = !inWindow && !isUnlocked(ctx, session)
+        rv.setTextViewText(
+            R.id.lock,
+            when {
+                locked -> "🔒 Locked · tap to unlock"
+                !inWindow -> "🔓 Unlocked for today"
+                else -> ""
+            },
+        )
+        rv.setTextColor(R.id.lock, ink)
+        rv.setOnClickPendingIntent(R.id.lock, actionIntent(ctx, ACTION_UNLOCK, session, -1))
+
+        rv.removeAllViews(R.id.rows)
+        val rowBg = when {
+            !dark -> R.drawable.row_bg_light
+            morning -> R.drawable.row_bg_dark_m
+            else -> R.drawable.row_bg_dark_n
+        }
+        val iconBg = when {
+            !dark -> R.drawable.ic_bg_light
+            morning -> R.drawable.ic_bg_dark_m
+            else -> R.drawable.ic_bg_dark_n
+        }
+        val checkOff = when {
+            !dark -> R.drawable.check_off_light
+            morning -> R.drawable.check_off_dark_m
+            else -> R.drawable.check_off_dark_n
+        }
+        val checkOn = if (morning) R.drawable.check_on_m else R.drawable.check_on_n
+
+        items.take(MAX_ROWS).forEachIndexed { index, item ->
+            val row = RemoteViews(ctx.packageName, R.layout.widget_row)
+            row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
+            row.setInt(R.id.row_icon, "setBackgroundResource", iconBg)
+            row.setTextViewText(R.id.row_icon, item.icon)
+            row.setTextViewText(R.id.row_title, item.title)
+            row.setTextColor(R.id.row_title, ink)
+            row.setTextViewText(R.id.row_sub, item.subtitle)
+            row.setTextColor(R.id.row_sub, ink)
+            row.setImageViewResource(R.id.row_check, if (item.done) checkOn else checkOff)
+            row.setOnClickPendingIntent(R.id.row_root, actionIntent(ctx, ACTION_TOGGLE, session, index))
+            rv.addView(R.id.rows, row)
+        }
+
+        rv.setViewVisibility(R.id.empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+        rv.setTextColor(R.id.empty, ink)
+
+        mgr.updateAppWidget(id, rv)
+    }
+
+    /** Wakes the widgets when an active window opens or closes, so the lock follows the clock. */
+    private fun scheduleNextBoundary(ctx: Context) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(
+            ctx, 9001,
+            Intent(ctx, WidgetActionReceiver::class.java).setAction(ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        am.set(AlarmManager.RTC, ActiveWindows.nextBoundaryMillis() + 1000, pi)
+    }
+}
+
+abstract class BaseWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetUpdater.updateAll(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        WidgetUpdater.updateAll(context)
+    }
+}
+
+class MorningWidgetProvider : BaseWidgetProvider()
+class EveningWidgetProvider : BaseWidgetProvider()
+
+class WidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val session = intent.getStringExtra("session")
+                when (intent.action) {
+                    ACTION_TOGGLE -> {
+                        val index = intent.getIntExtra("index", -1)
+                        if (session != null) {
+                            if (WidgetUpdater.isLocked(app, session)) {
+                                AppLog.i("Widget", "Tap ignored: $session widget is locked")
+                            } else {
+                                val dao = AppDb.get(app).dao()
+                                val today = LocalDate.now().toString()
+                                val ui = RoutineRepo.snapshot(dao, session, today)
+                                val item = ui.items.getOrNull(index)
+                                if (item != null) RoutineRepo.toggle(dao, session, item.treatmentId, today)
+                            }
+                        }
+                    }
+                    ACTION_UNLOCK -> if (session != null) {
+                        WidgetUpdater.unlockForToday(app, session)
+                        AppLog.i("Widget", "$session widget unlocked for today")
+                    }
+                    else -> AppLog.i("Widget", "Refresh: ${intent.action}")
+                }
+                WidgetUpdater.updateAllNow(app)
+            } catch (e: Exception) {
+                AppLog.e("Widget", "Action ${intent.action} failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

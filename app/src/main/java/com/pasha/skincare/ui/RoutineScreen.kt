@@ -217,15 +217,16 @@ private fun RoutinePage(
             val day = ui.courseDay
             val len = ui.courseLength
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.Bottom,
+                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
                     Text(
                         if (morning) "MORNING" else "EVENING",
                         color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 3.sp,
                     )
+                    // fixed height, so the line never changes size and nothing below it jitters
+                    Box(Modifier.height(58.dp), contentAlignment = Alignment.BottomStart) {
                     when {
                         n > 0 && k == n && !ui.paused -> Text(
                             "All done ✓", color = ink, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 58.sp,
@@ -245,8 +246,9 @@ private fun RoutinePage(
                             )
                         }
                     }
+                    }
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                Column(Modifier.fillMaxHeight().padding(bottom = 3.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.SpaceBetween) {
                     Text("$k / $n", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
                     // once everything is done the day moves here; the space is always kept so nothing shifts
                     val showDayRight = n > 0 && k == n && !ui.paused && day != null && len != null && day <= len
@@ -255,10 +257,10 @@ private fun RoutinePage(
                         color = if (showDayRight) ink else Color.Transparent,
                         fontWeight = FontWeight.SemiBold, fontSize = 20.sp,
                     )
-                    Row(Modifier.padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (i in 0..1) {
                             Box(
-                                Modifier.size(8.dp).clip(CircleShape)
+                                Modifier.size(11.dp).clip(CircleShape)
                                     .background(if (i == page) ink else ink.copy(alpha = 0.3f)),
                             )
                         }

@@ -84,7 +84,11 @@ object SkyRenderer {
         val lowY = horizon - h * 0.053f + r * 0.55f // sun centre where only a sliver shows
         val sunT = if (morning) t else 1f - t
         val sunY = lowY - sunT * (lowY - topY)
-        val sunX = w * 0.5f
+        // from the centre at the bottom, drifting to the right as it climbs
+        val sunX = w * (0.5f + 0.22f * sunT)
+        // sun and moon always look as pale as they do behind the frosted rows, so they never change as they pass them
+        val pale = if (morning) 0.36f else 0.14f
+        fun soft(c: Int) = ColorUtils.blendARGB(c, WHITE, pale)
 
         // Stars (evening)
         val starAlpha = if (morning) 0f else max(0f, (t - 0.35f) / 0.65f)
@@ -131,22 +135,22 @@ object SkyRenderer {
             )
             canvas.drawCircle(mx, my, mr * 3f, p)
             p.shader = null
-            p.color = alpha(0xFFFFF3DC.toInt(), moonAlpha)
+            p.color = alpha(soft(0xFFFFF3DC.toInt()), moonAlpha)
             canvas.drawPath(crescent, p)
         }
 
         // Sun: defined disc with a soft halo
-        val core = if (morning) 0xFFFFB444.toInt() else 0xFFFFA356.toInt()
+        val core = soft(if (morning) 0xFFFFB444.toInt() else 0xFFFFA356.toInt())
         p.style = Paint.Style.FILL
         p.color = alpha(core, 0.45f)
         canvas.drawCircle(sunX, sunY, r * 1.35f, p)
         p.color = core
         canvas.drawCircle(sunX, sunY, r, p)
-        p.color = alpha(0xFFFFE9A8.toInt(), 0.55f)
+        p.color = alpha(soft(0xFFFFE9A8.toInt()), 0.55f)
         canvas.drawCircle(sunX - r * 0.18f, sunY - r * 0.2f, r * 0.55f, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = w * 0.006f
-        p.color = alpha(0xFFFFF4D2.toInt(), 0.85f)
+        p.color = alpha(soft(0xFFFFF4D2.toInt()), 0.85f)
         canvas.drawCircle(sunX, sunY, r, p)
         p.style = Paint.Style.FILL
 

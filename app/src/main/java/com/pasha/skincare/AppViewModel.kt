@@ -73,41 +73,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.distinctUntilChanged()
 
-    private val autoSession = flow {
-        while (true) {
-            emit(autoSessionNow())
-            delay(30_000)
-        }
-    }.distinctUntilChanged()
-
-    private val manualSession = MutableStateFlow<String?>(null)
-
-    private val currentSession = combine(autoSession, manualSession) { auto, manual -> manual ?: auto }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, MORNING)
-
-    val routine: StateFlow<RoutineUi> = combine(dao.activeCourse(), currentSession, todayFlow) { c, s, d ->
-        Triple(c, s, d)
-    }.flatMapLatest { (c, s, d) ->
-        if (c == null) {
-            flowOf(RoutineUi(s, null, null, null, emptyList()))
-        } else {
-            combine(
-                dao.assignmentsOn(c.id, s, d),
-                allTreatments,
-                allProducts,
-                allBodyParts,
-                dao.records(d, s),
-            ) { assignments, trs, prs, bps, recs ->
-                RoutineRepo.buildUi(s, c, d, assignments, trs, prs, bps, recs)
+    /** The routine for one session (morning or evening) for today, kept up to date from the database. */
+    private fun routineFlow(session: String): StateFlow<RoutineUi> =
+        combine(dao.activeCourse(), todayFlow) { c, d -> c to d }
+            .flatMapLatest { (c, d) ->
+                if (c == null) {
+                    flowOf(RoutineUi(session, null, null, null, emptyList()))
+                } else {
+                    combine(
+                        dao.assignmentsOn(c.id, session, d),
+                        allTreatments,
+                        allProducts,
+                        allBodyParts,
+                        dao.records(d, session),
+                    ) { assignments, trs, prs, bps, recs ->
+                        RoutineRepo.buildUi(session, c, d, assignments, trs, prs, bps, recs)
+                    }
+                }
             }
-        }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RoutineUi(MORNING, null, null, null, emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, RoutineUi(session, null, null, null, emptyList()))
+
+    val morningRoutine: StateFlow<RoutineUi> = routineFlow(MORNING)
+    val eveningRoutine: StateFlow<RoutineUi> = routineFlow(EVENING)
 
     init {
         viewModelScope.launch { seed() }
     }
 
-    private fun autoSessionNow(): String {
+    /** The session that is open now, or the next one coming up. */
+    fun autoSessionNow(): String {
         val now = LocalTime.now()
         return when {
             ActiveWindows.isActive(MORNING, now) -> MORNING
@@ -129,13 +123,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun switchSession() {
-        manualSession.value = if (routine.value.session == MORNING) EVENING else MORNING
-    }
-
-    fun toggle(item: RoutineItem) {
+    fun toggle(session: String, item: RoutineItem) {
         viewModelScope.launch {
-            RoutineRepo.toggle(dao, currentSession.value, item.treatmentId, LocalDate.now().toString())
+            RoutineRepo.toggle(dao, session, item.treatmentId, LocalDate.now().toString())
             refreshWidgets()
         }
     }

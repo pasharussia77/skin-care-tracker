@@ -25,11 +25,16 @@ import com.pasha.skincare.AppViewModel
 @Composable
 fun SkinApp(vm: AppViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    if (tab == 0) {
+        // The routine screen is full-bleed with its own floating buttons.
+        RoutineScreen(vm) { tab = it }
+        return
+    }
     Scaffold(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
+                    selected = false, onClick = { tab = 0 },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
                     label = { Text("Routine") },
                 )
@@ -53,7 +58,6 @@ fun SkinApp(vm: AppViewModel) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> RoutineScreen(vm)
                 1 -> CalendarScreen(vm)
                 2 -> NotesScreen(vm)
                 else -> SettingsScreen(vm)

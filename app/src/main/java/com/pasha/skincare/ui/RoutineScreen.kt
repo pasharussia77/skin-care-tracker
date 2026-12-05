@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -522,90 +523,13 @@ fun Fireworks(key: Int) {
             if (f in 0f..1f) {
                 val y = -30f + (h + 60f) * f * c.speed.coerceAtMost(1f)
                 val x = c.x * w + kotlin.math.sin(f * 9f + c.sway) * c.sway * density
-                androidx.compose.ui.graphics.drawscope.rotate(c.spin * f, Offset(x, y)) {
+                rotate(c.spin * f, Offset(x, y)) {
                     drawRect(
                         c.color.copy(alpha = if (f > 0.85f) (1f - f) / 0.15f else 1f),
                         topLeft = Offset(x - c.w * density / 2, y - c.h * density / 2),
                         size = androidx.compose.ui.geometry.Size(c.w * density, c.h * density),
                     )
                 }
-            }
-        }
-    }
-}
-
-/** The four main buttons, floating over the sky instead of sitting in a bar. */
-@Composable
-private fun FloatingNav(ink: Color, dark: Boolean, accent: Color, onNavigate: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(30.dp)
-    val items: List<Triple<String, ImageVector, Int>> = listOf(
-        Triple("Routine", Icons.Default.Home, 0),
-        Triple("Calendar", Icons.Default.DateRange, 1),
-        Triple("Notes", Icons.Default.Edit, 2),
-        Triple("Settings", Icons.Default.Settings, 3),
-    )
-    Row(
-        modifier
-            .navigationBarsPadding()
-            .padding(bottom = 14.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = if (dark) 0.42f else 0.24f))
-            .border(BorderStroke(1.2.dp, ink.copy(alpha = 0.45f)), shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items.forEach { (label, icon, index) ->
-            val selected = index == 0
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(if (selected) accent.copy(alpha = 0.35f) else Color.Transparent)
-                    .clickable { if (!selected) onNavigate(index) }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(24.dp))
-                Text(label, color = ink, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-            }
-        }
-    }
-}
-
-private class Spark(val angle: Float, val speed: Float, val size: Float)
-private class Burst(val x: Float, val y: Float, val delay: Float, val color: Color, val sparks: List<Spark>)
-
-/** A few firework bursts that rise, spread and fade over about three seconds. Touches pass through. */
-@Composable
-fun Fireworks(key: Int) {
-    val bursts = remember(key) {
-        val rnd = java.util.Random(key * 7919L)
-        val palette = listOf(0xFFFFD166, 0xFFEF476F, 0xFF06D6A0, 0xFF73B1FF, 0xFFFFFFFF, 0xFFD86B94).map { Color(it) }
-        List(6) { i ->
-            Burst(
-                x = 0.15f + rnd.nextFloat() * 0.7f, y = 0.15f + rnd.nextFloat() * 0.4f,
-                delay = i * 0.11f, color = palette[rnd.nextInt(palette.size)],
-                sparks = List(42) { Spark(rnd.nextFloat() * 6.2832f, 0.35f + rnd.nextFloat() * 0.65f, 2.5f + rnd.nextFloat() * 3f) },
-            )
-        }
-    }
-    val t = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { t.animateTo(1f, androidx.compose.animation.core.tween(3200, easing = androidx.compose.animation.core.LinearEasing)) }
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val reach = minOf(w, h) * 0.42f
-        bursts.forEach { b ->
-            val u = ((t.value - b.delay) / 0.55f)
-            if (u in 0f..1f) {
-                val ease = 1f - (1f - u) * (1f - u)
-                b.sparks.forEach { s ->
-                    val dx = kotlin.math.cos(s.angle) * s.speed * reach * ease
-                    val dy = kotlin.math.sin(s.angle) * s.speed * reach * ease + u * u * 70f
-                    val a = (1f - u).coerceIn(0f, 1f)
-                    drawCircle(b.color.copy(alpha = a), radius = s.size * (1.2f - u * 0.7f) * density, center = Offset(b.x * w + dx, b.y * h + dy))
-                }
-                // a quick bright flash at the centre
-                if (u < 0.15f) drawCircle(Color.White.copy(alpha = 0.7f * (1f - u / 0.15f)), radius = 26f * density * (0.5f + u * 5f), center = Offset(b.x * w, b.y * h))
             }
         }
     }

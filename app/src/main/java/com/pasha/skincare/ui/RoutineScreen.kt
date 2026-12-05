@@ -106,12 +106,12 @@ fun RoutineScreen(vm: AppViewModel) {
                         ) {
                             Box(
                                 Modifier
-                                    .size(40.dp)
+                                    .size(58.dp)
                                     .clip(CircleShape)
                                     .background(ink.copy(alpha = 0.16f))
                                     .border(BorderStroke(1.dp, ink.copy(alpha = 0.5f)), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { BodyIcon(item.icon, 32.dp, 20.sp) }
+                            ) { BodyIcon(item.icon, 58.dp, 24.sp) }
                             Column(
                                 Modifier
                                     .weight(1f)

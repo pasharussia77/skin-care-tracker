@@ -478,7 +478,7 @@ fun Fireworks(key: Int, morning: Boolean) {
         }
     }
     val t = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { t.animateTo(1f, androidx.compose.animation.core.tween(5200, easing = androidx.compose.animation.core.LinearEasing)) }
+    LaunchedEffect(key) { t.animateTo(1.3f, androidx.compose.animation.core.tween(6760, easing = androidx.compose.animation.core.LinearEasing)) }
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -537,13 +537,13 @@ fun Fireworks(key: Int, morning: Boolean) {
         }
         // confetti
         confetti.forEach { c ->
-            val f = (t.value - c.delay) / (0.8f - c.delay * 0.4f)
+            val f = (t.value - c.delay) / (0.9f - c.speed * 0.3f) // every piece falls all the way off the bottom
             if (f in 0f..1f) {
-                val y = -30f + (h + 60f) * f * c.speed.coerceAtMost(1f)
+                val y = -30f + (h + 60f) * f
                 val x = c.x * w + kotlin.math.sin(f * 9f + c.sway) * c.sway * density
                 rotate(c.spin * f, Offset(x, y)) {
                     drawRect(
-                        c.color.copy(alpha = if (f > 0.85f) (1f - f) / 0.15f else 1f),
+                        c.color.copy(alpha = if (f > 0.93f) (1f - f) / 0.07f else 1f),
                         topLeft = Offset(x - c.w * density / 2, y - c.h * density / 2),
                         size = androidx.compose.ui.geometry.Size(c.w * density, c.h * density),
                     )

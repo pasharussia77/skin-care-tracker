@@ -92,9 +92,13 @@ object WidgetUpdater {
         val morning = session == MORNING
         val density = ctx.resources.displayMetrics.density
         val today = LocalDate.now().toString()
-        val frames = 20
+        val build = 20 // frames while the fireworks open
+        val fadeFrames = 14 // then everything dims out like drifting smoke
+        val frames = build + fadeFrames
         for (f in 1..frames) {
-            val p = f / frames.toFloat()
+            val p = min(1f, f / build.toFloat())
+            val fd = if (f <= build) 0f else (f - build) / fadeFrames.toFloat()
+            val fade = fd * fd * (3f - 2f * fd)
             for (id in ids) {
                 try {
                     val opts = mgr.getAppWidgetOptions(id)
@@ -108,7 +112,7 @@ object WidgetUpdater {
                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     val c = Canvas(bmp)
                     SkyRenderer.draw(c, w.toFloat(), h.toFloat(), 1, 1, morning) // finished sky (all done)
-                    Sparkles.draw(c, w.toFloat(), h.toFloat(), density * sc, today, morning, p)
+                    Sparkles.draw(c, w.toFloat(), h.toFloat(), density * sc, today, morning, p, fade)
                     val rv = RemoteViews(ctx.packageName, R.layout.widget_routine)
                     rv.setImageViewBitmap(R.id.bg, bmp)
                     mgr.partiallyUpdateAppWidget(id, rv)
@@ -380,7 +384,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
 object Sparkles {
     private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
 
-    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean, p: Float = 1f) {
+    fun draw(canvas: Canvas, w: Float, h: Float, density: Float, seedText: String, morning: Boolean, p: Float = 1f, fade: Float = 1f) {
+        // fade 0 = bright burst, fade 1 = only faint hints of it (the resting look)
+        val k = 1f - 0.8f * fade
         val rnd = java.util.Random(seedText.hashCode().toLong())
         val colors = if (morning)
             intArrayOf(0xFFD86B94.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFB444.toInt(), 0xFF06C28F.toInt(), 0xFFB388FF.toInt(), 0xFF4CA6F0.toInt())
@@ -435,7 +441,7 @@ object Sparkles {
                 paint.style = android.graphics.Paint.Style.STROKE
                 paint.strokeWidth = 1.8f * density
                 paint.color = c
-                paint.alpha = 220
+                paint.alpha = (220 * k).toInt()
                 canvas.drawLine(cx + kotlin.math.cos(a) * inner, cy + kotlin.math.sin(a) * inner, cx + kotlin.math.cos(a) * outer, cy + kotlin.math.sin(a) * outer, paint)
                 paint.style = android.graphics.Paint.Style.FILL
                 canvas.drawCircle(cx + kotlin.math.cos(a) * outer * 1.08f, cy + kotlin.math.sin(a) * outer * 1.08f, 2.4f * density, paint)
@@ -443,7 +449,7 @@ object Sparkles {
             if (bp > 0f) {
                 paint.style = android.graphics.Paint.Style.FILL
                 paint.color = 0xFFFFFFFF.toInt()
-                paint.alpha = 230
+                paint.alpha = (230 * k).toInt()
                 canvas.drawCircle(cx, cy, 3f * density * (1f + (1f - bp) * 3f), paint)
             }
         }
@@ -456,7 +462,7 @@ object Sparkles {
             val cy = rnd.nextFloat() * h
             val rFull = (3f + rnd.nextFloat() * 7f) * density
             paint.color = colors[rnd.nextInt(colors.size)]
-            paint.alpha = 170 + rnd.nextInt(80)
+            paint.alpha = ((170 + rnd.nextInt(80)) * k).toInt()
             val sp = clamp01((p - 0.15f - (n % 11) * 0.05f) / 0.2f)
             if (sp > 0f) {
                 // a little overshoot so they pop

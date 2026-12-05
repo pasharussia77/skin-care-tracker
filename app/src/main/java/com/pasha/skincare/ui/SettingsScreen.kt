@@ -86,6 +86,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "morning" -> RoutineEditor(vm, MORNING) { screen = "home" }
             "evening" -> RoutineEditor(vm, EVENING) { screen = "home" }
             "diagnostics" -> DiagnosticsScreen(vm) { screen = "home" }
+            "update" -> UpdateScreen { screen = "home" }
         }
     }
 }
@@ -101,6 +102,7 @@ private fun SettingsHome(open: (String) -> Unit) {
             "course" to "Current Course",
             "morning" to "Morning Routine",
             "evening" to "Evening Routine",
+            "update" to "App update",
             "diagnostics" to "Diagnostic report",
         ).forEach { (key, label) ->
             Card(Modifier.fillMaxWidth().clickable { open(key) }) {
@@ -481,6 +483,66 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
         onClick = { vm.setRoutine(session, selected.toList()); back() },
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) { Text("Save routine") }
+}
+
+// ---- App update ----
+
+@Composable
+private fun UpdateScreen(back: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<com.pasha.skincare.UpdateInfo?>(null) }
+    var downloaded by remember { mutableStateOf<java.io.File?>(null) }
+    val installed = remember { com.pasha.skincare.Updater.installedVersion(context) }
+    Header("App update", back)
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Installed version: $installed", fontSize = 16.sp)
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true; found = null; downloaded = null; status = "Checking..."
+                scope.launch {
+                    try {
+                        val info = com.pasha.skincare.Updater.check(context)
+                        found = info
+                        status = if (info == null) "You have the latest version." else "Version ${info.version} is available."
+                    } catch (e: Exception) {
+                        AppLog.e("Update", "Check failed", e)
+                        status = "Could not check: ${e.message}"
+                    }
+                    busy = false
+                }
+            },
+        ) { Text("Check for updates") }
+        val info = found
+        if (info != null) {
+            Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val file = downloaded ?: com.pasha.skincare.Updater.download(context, info) { pct ->
+                                status = if (pct >= 0) "Downloading... $pct%" else "Downloading..."
+                            }.also { downloaded = it }
+                            status = if (com.pasha.skincare.Updater.install(context, file)) {
+                                "Tap Install on the screen that opened. Your data stays."
+                            } else {
+                                "Allow this app to install updates on the screen that opened, come back, and tap this button again."
+                            }
+                        } catch (e: Exception) {
+                            AppLog.e("Update", "Download or install failed", e)
+                            status = "Could not update: ${e.message}"
+                        }
+                        busy = false
+                    }
+                },
+            ) { Text("Download and install ${info.version}") }
+        }
+        if (status.isNotEmpty()) Text(status, fontSize = 14.sp)
+    }
 }
 
 // ---- Diagnostic report ----

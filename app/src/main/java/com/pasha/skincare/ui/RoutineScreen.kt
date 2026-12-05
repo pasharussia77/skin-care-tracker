@@ -227,6 +227,9 @@ private fun RoutinePage(
                         color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 3.sp,
                     )
                     when {
+                        n > 0 && k == n && !ui.paused -> Text(
+                            "All done ✓", color = ink, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 58.sp,
+                        )
                         ui.paused -> Row(verticalAlignment = Alignment.Bottom) {
                             Text("Paused", color = ink, fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 52.sp)
                             if (day != null) Text("  after day $day", color = ink.copy(alpha = 0.8f), fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -245,8 +248,13 @@ private fun RoutinePage(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("$k / $n", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                    // always takes its space (clear until everything is done) so nothing below it shifts
-                    Text("All done", color = if (n > 0 && k == n) accent else Color.Transparent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    // once everything is done the day moves here; the space is always kept so nothing shifts
+                    val showDayRight = n > 0 && k == n && !ui.paused && day != null && len != null && day <= len
+                    Text(
+                        if (showDayRight) "Day $day of $len" else "Day 0 of 0",
+                        color = if (showDayRight) ink else Color.Transparent,
+                        fontWeight = FontWeight.SemiBold, fontSize = 20.sp,
+                    )
                     Row(Modifier.padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (i in 0..1) {
                             Box(

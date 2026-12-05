@@ -67,10 +67,7 @@ object SkyRenderer {
     private fun alpha(color: Int, a: Float): Int =
         ColorUtils.setAlphaComponent(color, (a.coerceIn(0f, 1f) * 255).toInt())
 
-    /** Highest sun position in the app (fraction of the height): top of the screen, sun disc touching the top edge. */
-    const val APP_SUN_TOP = 0.048f
-
-    fun draw(canvas: Canvas, w: Float, h: Float, k: Int, n: Int, morning: Boolean, topFrac: Float = APP_SUN_TOP) {
+    fun draw(canvas: Canvas, w: Float, h: Float, k: Int, n: Int, morning: Boolean, topFrac: Float = -1f) {
         val t = progress(k, n)
         val (top, bottom) = skyColors(k, n, morning)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -82,7 +79,8 @@ object SkyRenderer {
 
         val horizon = h * 0.84f
         val r = w * 0.10f
-        val topY = h * topFrac
+        // highest position: the sun disc touches the top edge (same in the app and the widgets)
+        val topY = if (topFrac < 0f) w * 0.10f else h * topFrac
         val lowY = horizon - h * 0.053f + r * 0.55f // sun centre where only a sliver shows
         val sunT = if (morning) t else 1f - t
         val sunY = lowY - sunT * (lowY - topY)

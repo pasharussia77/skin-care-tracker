@@ -39,8 +39,6 @@ const val ACTION_REFRESH = "com.pasha.skincare.widget.REFRESH"
 
 object WidgetUpdater {
     private const val MAX_ROWS = 8
-    /** Highest sun position in the widgets (fraction of the height): just above the first row. */
-    const val WIDGET_SUN_TOP = 0.15f
     @Volatile var celebrating: String? = null
     private const val PREFS = "widgets"
 
@@ -113,7 +111,7 @@ object WidgetUpdater {
             h0 = max(120, (h0 * scale0).toInt())
             sizes[id] = w0 to h0
             val sky = Bitmap.createBitmap(w0, h0, Bitmap.Config.ARGB_8888)
-            SkyRenderer.draw(Canvas(sky), w0.toFloat(), h0.toFloat(), 1, 1, morning, WIDGET_SUN_TOP) // finished sky (all done)
+            SkyRenderer.draw(Canvas(sky), w0.toFloat(), h0.toFloat(), 1, 1, morning) // finished sky (all done)
             skies[id] = sky
         }
         for (f in 1..frames) {
@@ -192,7 +190,7 @@ object WidgetUpdater {
         w = max(120, (w * scale).toInt())
         h = max(120, (h * scale).toInt())
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning, WIDGET_SUN_TOP)
+        SkyRenderer.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), k, n, morning)
         val allDone = n > 0 && k == n && !ui.paused
         // while the celebration plays, the static fireworks stay out so nothing twitches at the start
         if (allDone && celebrating != session) Sparkles.draw(Canvas(bitmap), w.toFloat(), h.toFloat(), density, today, morning)
@@ -218,6 +216,10 @@ object WidgetUpdater {
         }
         rv.setTextViewText(R.id.sub, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY) || ui.paused || allDone) sub else "")
         rv.setTextColor(R.id.sub, ink)
+        // once everything is done the big line says "All done", and the day moves to the right, above the first row
+        val dayRight = if (allDone && day != null && len != null && day <= len && DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_DAY)) "Day $day of $len" else ""
+        rv.setTextViewText(R.id.day_right, dayRight)
+        rv.setTextColor(R.id.day_right, ink)
         rv.setTextViewText(R.id.progress, if (DisplayPrefs.flag(ctx, DisplayPrefs.WIDGET_COUNT)) "$k / $n" else "")
         rv.setTextColor(R.id.progress, ink)
 

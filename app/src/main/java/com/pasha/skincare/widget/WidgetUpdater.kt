@@ -21,6 +21,7 @@ import com.pasha.skincare.R
 import com.pasha.skincare.RoutineRepo
 import com.pasha.skincare.RoutineUi
 import com.pasha.skincare.data.AppDb
+import com.pasha.skincare.ui.BodyIcons
 import com.pasha.skincare.ui.SkyRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,15 @@ object WidgetUpdater {
             val row = RemoteViews(ctx.packageName, R.layout.widget_row)
             row.setInt(R.id.row_root, "setBackgroundResource", rowBg)
             row.setInt(R.id.row_icon, "setBackgroundResource", iconBg)
-            row.setTextViewText(R.id.row_icon, item.icon)
+            val iconRes = BodyIcons.resFor(item.icon)
+            if (iconRes != null) {
+                row.setTextViewText(R.id.row_icon, "")
+                row.setViewVisibility(R.id.row_icon_img, View.VISIBLE)
+                row.setImageViewResource(R.id.row_icon_img, iconRes)
+            } else {
+                row.setTextViewText(R.id.row_icon, item.icon)
+                row.setViewVisibility(R.id.row_icon_img, View.GONE)
+            }
             row.setTextViewText(R.id.row_title, item.title)
             row.setTextColor(R.id.row_title, ink)
             row.setTextViewText(R.id.row_sub, item.subtitle)

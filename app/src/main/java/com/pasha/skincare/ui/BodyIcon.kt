@@ -1,0 +1,34 @@
+package com.pasha.skincare.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import com.pasha.skincare.R
+
+/** Maps a body part's icon (an emoji today) to its painted picture, if there is one. */
+object BodyIcons {
+    fun resFor(icon: String): Int? = when {
+        icon.startsWith("👁") -> R.drawable.bp_eyes
+        icon.startsWith("✋") -> R.drawable.bp_hands
+        icon.startsWith("🦶") -> R.drawable.bp_feet
+        else -> null
+    }
+
+    /** The icon as text for places that can only show text (menus). Painted ones show nothing. */
+    fun textOnly(icon: String): String = if (resFor(icon) != null) "" else icon
+}
+
+@Composable
+fun BodyIcon(icon: String, size: Dp, fontSize: TextUnit) {
+    val res = BodyIcons.resFor(icon)
+    if (res != null) {
+        Image(painterResource(res), contentDescription = null, modifier = Modifier.size(size))
+    } else {
+        Text(icon, fontSize = fontSize)
+    }
+}

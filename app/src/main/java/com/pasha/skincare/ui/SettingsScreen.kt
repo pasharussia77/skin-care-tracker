@@ -174,7 +174,7 @@ private fun BodyPartsScreen(vm: AppViewModel, back: () -> Unit) {
     LazyColumn(Modifier.padding(horizontal = 16.dp)) {
         items(parts, key = { it.id }) { p: BodyPart ->
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(p.icon, fontSize = 24.sp, modifier = Modifier.padding(end = 12.dp))
+                Box(Modifier.padding(end = 12.dp)) { BodyIcon(p.icon, 36.dp, 24.sp) }
                 Text(p.name, fontSize = 16.sp)
             }
             HorizontalDivider()
@@ -288,7 +288,10 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
                     t.name?.takeIf { it.isNotBlank() } ?: (product?.name ?: "?"),
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 )
-                Text("${part?.icon ?: ""} ${part?.name ?: "?"} · ${product?.name ?: "?"}", fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BodyIcon(part?.icon ?: "", 22.dp, 13.sp)
+                    Text(" ${part?.name ?: "?"} · ${product?.name ?: "?"}", fontSize = 13.sp)
+                }
                 if (t.procedure.isNotBlank()) Text(t.procedure, fontSize = 13.sp)
             }
             HorizontalDivider()
@@ -314,7 +317,7 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
             title = { Text(if (current == null) "New treatment" else "Edit treatment") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Picker("Body part", parts, part, { "${it.icon} ${it.name}" }) { part = it }
+                    Picker("Body part", parts, part, { "${BodyIcons.textOnly(it.icon)} ${it.name}".trim() }) { part = it }
                     Picker("Medicine / product", products, product, { it.name }) { product = it }
                     OutlinedTextField(procedure, { procedure = it }, label = { Text("How to apply") })
                     OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true)
@@ -389,7 +392,11 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
         val t = treatments.firstOrNull { it.id == id } ?: return "(removed treatment)"
         val part = parts.firstOrNull { it.id == t.bodyPartId }
         val product = products.firstOrNull { it.id == t.productId }
-        return "${part?.icon ?: ""} ${t.name?.takeIf { it.isNotBlank() } ?: product?.name ?: "?"} · ${part?.name ?: ""}"
+        return "${t.name?.takeIf { it.isNotBlank() } ?: product?.name ?: "?"} · ${part?.name ?: ""}"
+    }
+    fun iconOf(id: Long): String {
+        val t = treatments.firstOrNull { it.id == id } ?: return ""
+        return parts.firstOrNull { it.id == t.bodyPartId }?.icon ?: ""
     }
     Header(if (session == MORNING) "Morning Routine" else "Evening Routine", back)
     if (!loaded) return
@@ -445,6 +452,7 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
                 ) {
                     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("☰", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+                        Box(Modifier.padding(end = 10.dp)) { BodyIcon(iconOf(id), 34.dp, 20.sp) }
                         Text(label(id), Modifier.weight(1f))
                         IconButton(onClick = { selected.remove(id) }) { Icon(Icons.Default.Close, contentDescription = "Remove") }
                     }
@@ -461,7 +469,9 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
                     Modifier.fillMaxWidth().clickable { selected.add(t.id) }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("+  ${label(t.id)}")
+                    Text("+  ", fontSize = 16.sp)
+                    BodyIcon(iconOf(t.id), 28.dp, 18.sp)
+                    Text("  ${label(t.id)}")
                 }
                 HorizontalDivider()
             }

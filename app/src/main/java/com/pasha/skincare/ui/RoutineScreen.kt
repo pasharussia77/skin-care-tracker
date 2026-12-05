@@ -111,7 +111,7 @@ fun RoutineScreen(vm: AppViewModel) {
                                     .background(ink.copy(alpha = 0.16f))
                                     .border(BorderStroke(1.dp, ink.copy(alpha = 0.5f)), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(item.icon, fontSize = 20.sp) }
+                            ) { BodyIcon(item.icon, 32.dp, 20.sp) }
                             Column(
                                 Modifier
                                     .weight(1f)

@@ -35,12 +35,6 @@ object Sounds {
     /** Players that are still sounding. Held here so the system cannot clean one up half way through its fade-out. */
     private val live = java.util.Collections.synchronizedSet(HashSet<MediaPlayer>())
 
-    private const val CHIME_MS = 4000L
-    private const val CELEBRATION_MS = 5800L
-
-    /** How long the sound for this check lasts, so a widget tap can stay alive until it has fully faded. */
-    fun lengthMs(doneBefore: Int, total: Int): Long = (if (doneBefore >= total - 1) CELEBRATION_MS else CHIME_MS) + 300L
-
     private fun play(ctx: Context, res: Int) {
         val app = ctx.applicationContext
         val vol = volume
@@ -91,10 +85,8 @@ object Sounds {
     }
 
     /** Feedback for a treatment checked from a widget, following the person's settings. */
-    fun widgetChecked(ctx: Context, doneBefore: Int, total: Int, morning: Boolean): Long {
-        var soundMs = 0L
-        if (DisplayPrefs.flag(ctx, DisplayPrefs.SOUND)) { step(ctx, doneBefore, total, morning); soundMs = lengthMs(doneBefore, total) }
+    fun widgetChecked(ctx: Context, doneBefore: Int, total: Int, morning: Boolean) {
+        if (DisplayPrefs.flag(ctx, DisplayPrefs.SOUND)) step(ctx, doneBefore, total, morning)
         if (DisplayPrefs.flag(ctx, DisplayPrefs.HAPTIC)) buzz(ctx, doneBefore >= total - 1)
-        return soundMs
     }
 }

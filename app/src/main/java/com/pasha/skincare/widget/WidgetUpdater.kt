@@ -28,6 +28,8 @@ import com.pasha.skincare.ui.SkyRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.max
@@ -346,12 +348,28 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
 class MorningWidgetProvider : BaseWidgetProvider()
 class EveningWidgetProvider : BaseWidgetProvider()
 
+/** Protects against stacked-up widget taps: one tap at a time, and the same row only once per moment. */
+object TapGuard {
+    val mutex = Mutex()
+    private const val WINDOW_MS = 700L
+    private val last = HashMap<String, Long>()
+
+    @Synchronized
+    fun accept(session: String, index: Int): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val key = "$session:$index"
+        val prev = last[key]
+        if (prev != null && now - prev < WINDOW_MS) return false
+        last[key] = now
+        return true
+    }
+}
+
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            var soundUntil = 0L
             try {
                 val session = intent.getStringExtra("session")
                 var celebrate = false
@@ -361,7 +379,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         if (session != null) {
                             if (WidgetUpdater.isLocked(app, session)) {
                                 AppLog.i("Widget", "Tap ignored: $session widget is locked")
-                            } else {
+                            } else if (!TapGuard.accept(session, index)) {
+                                // A burst of taps on the same row (or a stalled queue releasing all at once) counts once.
+                                AppLog.i("Widget", "Tap ignored: repeated tap on $session row $index")
+                            } else TapGuard.mutex.withLock {
                                 val dao = AppDb.get(app).dao()
                                 val today = LocalDate.now().toString()
                                 val ui = RoutineRepo.snapshot(dao, session, today)
@@ -369,8 +390,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 if (item != null) {
                                     RoutineRepo.toggle(dao, session, item.treatmentId, today)
                                     if (!item.done) {
-                                        val soundMs = com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
-                                        if (soundMs > 0) soundUntil = android.os.SystemClock.uptimeMillis() + soundMs
+                                        com.pasha.skincare.Sounds.widgetChecked(app, ui.items.count { it.done }, ui.items.size, session == MORNING)
                                         if (ui.items.count { !it.done } == 1) celebrate = true
                                     }
                                 }
@@ -396,9 +416,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 AppLog.e("Widget", "Action ${intent.action} failed", e)
             } finally {
-                // keep the tap alive until the chime has fully faded, or the system may stop it half way
-                val rest = soundUntil - android.os.SystemClock.uptimeMillis()
-                if (rest > 0) kotlinx.coroutines.delay(rest)
+                // Finish at once: holding the tap open makes Android queue the next taps behind it and replay them later.
                 pending.finish()
             }
         }

@@ -35,6 +35,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -166,15 +169,23 @@ internal fun Header(title: String, onBack: () -> Unit, action: (@Composable () -
 }
 
 @Composable
-internal fun <T> Picker(label: String, items: List<T>, selected: T?, text: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Picker(
+    label: String, items: List<T>, selected: T?, text: (T) -> String,
+    leading: (@Composable (T) -> Unit)? = null, onSelect: (T) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            if (selected != null && leading != null) { leading(selected); Spacer(Modifier.width(8.dp)) }
             Text(if (selected == null) label else "$label: ${text(selected)}")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             items.forEach {
-                DropdownMenuItem(text = { Text(text(it)) }, onClick = { onSelect(it); open = false })
+                DropdownMenuItem(
+                    text = { Text(text(it)) },
+                    leadingIcon = if (leading != null) ({ leading(it) }) else null,
+                    onClick = { onSelect(it); open = false },
+                )
             }
         }
     }
@@ -468,8 +479,10 @@ private fun TreatmentsScreen(vm: AppViewModel, back: () -> Unit) {
             title = { Text(if (current == null) "New treatment" else "Edit treatment") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Picker("Body part", parts, part, { "${BodyIcons.textOnly(it.icon)} ${it.name}".trim() }) { part = it }
-                    Picker("Medicine / product", products, product, { it.name }) { product = it }
+                    Picker("Body part", parts, part, { it.name }, leading = { BodyIcon(it.icon, 32.dp, 22.sp) }) { part = it }
+                    Picker("Medicine / product", products, product, { it.name }, leading = { p ->
+                        if (p.photoPath != null) PhotoThumb(p.photoPath, 32.dp) else Spacer(Modifier.size(32.dp))
+                    }) { product = it }
                     OutlinedTextField(procedure, { procedure = it }, label = { Text("How to apply") })
                     OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true)
                     if (current != null) DeleteButton { deleting = current; close() }

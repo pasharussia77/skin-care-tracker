@@ -21,7 +21,7 @@ enum class DayStatus { COMPLETE, PARTIAL, MISSED, FUTURE, TODAY, NONE }
 object History {
     fun scheduled(assignments: List<Assignment>, session: String, date: String): List<Assignment> =
         assignments
-            .filter { it.session == session && it.dayType == dayTypeOf(date) && it.validFrom <= date && (it.validTo == null || it.validTo >= date) }
+            .filter { it.session == session && it.dayType == com.pasha.skincare.data.dayTypeOf(date) && it.validFrom <= date && (it.validTo == null || it.validTo >= date) }
             .sortedWith(compareBy({ it.position }, { it.id }))
 
     fun items(

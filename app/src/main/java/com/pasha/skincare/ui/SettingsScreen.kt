@@ -298,10 +298,15 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
     LazyColumn(Modifier.padding(horizontal = 16.dp)) {
         item {
             TextButton(onClick = {
-                vm.addStarterMedicines { n ->
+                vm.addStarterMedicines { r ->
                     android.widget.Toast.makeText(
                         starterCtx,
-                        if (n == 0) "All starter medicines are already here" else "Added $n starter medicine(s)",
+                        when {
+                            r.added == 0 && r.updated == 0 -> "All starter medicines are already here"
+                            r.updated == 0 -> "Added ${r.added} starter medicine(s)"
+                            r.added == 0 -> "Brighter pictures applied to ${r.updated} medicine(s)"
+                            else -> "Added ${r.added}, brighter pictures for ${r.updated}"
+                        },
                         android.widget.Toast.LENGTH_SHORT,
                     ).show()
                 }

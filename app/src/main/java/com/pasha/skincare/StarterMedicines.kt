@@ -20,20 +20,37 @@ object StarterMedicines {
 
     val count: Int get() = items.size
 
-    /** Adds every starter medicine that is not already in the library (matched by name). Returns how many were added. */
-    suspend fun addMissing(ctx: Context, dao: AppDao): Int {
-        val have = dao.allProductsOnce().filter { !it.archived }.map { it.name.trim().lowercase() }.toSet()
+    /** What happened: medicines added, and starter pictures swapped for the newer, brighter ones. */
+    data class Result(val added: Int, val updated: Int)
+
+    private const val VERSION = "v2"
+
+    /**
+     * Adds every starter medicine that is not in the library yet (matched by name), and refreshes the picture of a
+     * starter medicine that still has its original starter picture. A picture the person chose is never touched.
+     */
+    suspend fun addMissing(ctx: Context, dao: AppDao): Result {
+        val existing = dao.allProductsOnce().filter { !it.archived }
         var added = 0
+        var updated = 0
         for (it in items) {
-            if (it.name.lowercase() in have) continue
-            val file = "starter_${it.picture}.jpg"
+            val file = "starter_${VERSION}_${it.picture}.jpg"
             val target = Photos.file(ctx, file)
             try {
                 if (!target.exists()) ctx.assets.open("starter/${it.picture}.jpg").use { src -> target.outputStream().use { out -> src.copyTo(out) } }
             } catch (_: Exception) { }
-            dao.insertProduct(Product(name = it.name, description = it.description, photoPath = if (target.exists()) file else null))
-            added++
+            val photo = if (target.exists()) file else null
+            val have = existing.firstOrNull { p -> p.name.trim().equals(it.name, ignoreCase = true) }
+            if (have == null) {
+                dao.insertProduct(Product(name = it.name, description = it.description, photoPath = photo))
+                added++
+            } else if (photo != null && have.photoPath != photo && have.photoPath?.startsWith("starter_") == true) {
+                val old = have.photoPath
+                dao.updateProduct(have.copy(photoPath = photo))
+                if (old != null) Photos.delete(ctx, old)
+                updated++
+            }
         }
-        return added
+        return Result(added, updated)
     }
 }

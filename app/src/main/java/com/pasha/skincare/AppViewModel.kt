@@ -215,10 +215,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds the ready-made medicines that are not in the library yet, then reports how many were added. */
-    fun addStarterMedicines(onDone: (Int) -> Unit) {
+    fun addStarterMedicines(onDone: (StarterMedicines.Result) -> Unit) {
         viewModelScope.launch {
             val n = StarterMedicines.addMissing(getApplication(), dao)
-            log("Added $n starter medicine(s)")
+            log("Starter medicines: ${n.added} added, ${n.updated} pictures refreshed")
             onDone(n)
         }
     }

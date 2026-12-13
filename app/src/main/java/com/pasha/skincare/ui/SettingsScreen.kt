@@ -623,11 +623,15 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
     val treatments by vm.treatments.collectAsStateWithLifecycle()
     val parts by vm.bodyParts.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
-    val selected = remember { mutableStateListOf<Long>() }
+    val weekdayList = remember { mutableStateListOf<Long>() }
+    val weekendList = remember { mutableStateListOf<Long>() }
+    var dayType by remember { mutableStateOf(com.pasha.skincare.data.dayTypeOf(java.time.LocalDate.now())) }
+    val selected = if (dayType == com.pasha.skincare.data.WEEKEND) weekendList else weekdayList
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(session) {
-        selected.clear()
-        selected.addAll(vm.routineIds(session))
+        weekdayList.clear(); weekendList.clear()
+        weekdayList.addAll(vm.routineIds(session, com.pasha.skincare.data.WEEKDAY))
+        weekendList.addAll(vm.routineIds(session, com.pasha.skincare.data.WEEKEND))
         loaded = true
     }
     fun label(id: Long): String {
@@ -642,6 +646,15 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
     }
     Header(if (session == MORNING) "Morning Routine" else "Evening Routine", back)
     if (!loaded) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            com.pasha.skincare.data.WEEKDAY to "Weekday (Mon to Fri)",
+            com.pasha.skincare.data.WEEKEND to "Weekend (Sat, Sun)",
+        ).forEach { (type, text) ->
+            if (dayType == type) Button(onClick = { }, modifier = Modifier.weight(1f)) { Text(text, fontSize = 13.sp) }
+            else OutlinedButton(onClick = { dayType = type }, modifier = Modifier.weight(1f)) { Text(text, fontSize = 13.sp) }
+        }
+    }
     val haptic = LocalHapticFeedback.current
     val slotPx = with(LocalDensity.current) { 57.dp.toPx() }
     var dragId by remember { mutableStateOf<Long?>(null) }
@@ -720,7 +733,11 @@ private fun ColumnScope.RoutineEditor(vm: AppViewModel, session: String, back: (
         }
     }
     Button(
-        onClick = { vm.setRoutine(session, selected.toList()); back() },
+        onClick = {
+            vm.setRoutine(session, com.pasha.skincare.data.WEEKDAY, weekdayList.toList())
+            vm.setRoutine(session, com.pasha.skincare.data.WEEKEND, weekendList.toList())
+            back()
+        },
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) { Text("Save routine") }
 }

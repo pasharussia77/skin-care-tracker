@@ -6,6 +6,15 @@ import androidx.room.PrimaryKey
 
 // ---- Definitions (what things ARE) ----
 
+/** Which of the two routine sets applies on a day: Monday to Friday, or Saturday and Sunday. */
+const val WEEKDAY = "WEEKDAY"
+const val WEEKEND = "WEEKEND"
+
+fun dayTypeOf(date: java.time.LocalDate): String =
+    if (date.dayOfWeek == java.time.DayOfWeek.SATURDAY || date.dayOfWeek == java.time.DayOfWeek.SUNDAY) WEEKEND else WEEKDAY
+
+fun dayTypeOf(date: String): String = dayTypeOf(java.time.LocalDate.parse(date))
+
 @Entity
 data class BodyPart(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -57,6 +66,7 @@ data class Assignment(
     val position: Int,
     val validFrom: String,
     val validTo: String? = null,
+    val dayType: String = WEEKDAY,
 )
 
 // ---- Daily records (what actually HAPPENED) ----

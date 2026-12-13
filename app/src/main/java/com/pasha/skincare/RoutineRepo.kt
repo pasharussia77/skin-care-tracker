@@ -50,7 +50,7 @@ object RoutineRepo {
         val course = dao.activeCourseOnce() ?: return RoutineUi(session, null, null, null, emptyList())
         return buildUi(
             session, course, date,
-            dao.assignmentsOnOnce(course.id, session, date),
+            dao.assignmentsOnOnce(course.id, session, date, com.pasha.skincare.data.dayTypeOf(date)),
             dao.allTreatmentsOnce(), dao.allProductsOnce(), dao.allBodyPartsOnce(),
             dao.recordsOnce(date, session),
             dao.pausesOnce(course.id),

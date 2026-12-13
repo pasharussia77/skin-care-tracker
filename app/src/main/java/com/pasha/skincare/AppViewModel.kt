@@ -83,7 +83,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     flowOf(RoutineUi(session, null, null, null, emptyList()))
                 } else {
                     combine(
-                        combine(dao.assignmentsOn(c.id, session, d), dao.pausesFor(c.id)) { a, p -> a to p },
+                        combine(dao.assignmentsOn(c.id, session, d, com.pasha.skincare.data.dayTypeOf(d)), dao.pausesFor(c.id)) { a, p -> a to p },
                         allTreatments,
                         allProducts,
                         allBodyParts,
@@ -343,7 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (copyRoutines) {
                 open.forEach {
                     dao.insertAssignment(
-                        Assignment(courseId = newId, session = it.session, treatmentId = it.treatmentId, position = it.position, validFrom = startDate),
+                        Assignment(courseId = newId, session = it.session, treatmentId = it.treatmentId, position = it.position, validFrom = startDate, dayType = it.dayType),
                     )
                 }
             }
@@ -354,12 +354,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Routines ----
 
     /** Sets the full ordered list of treatments for a session, starting today. History stays intact. */
-    fun setRoutine(session: String, orderedTreatmentIds: List<Long>) {
+    fun setRoutine(session: String, dayType: String, orderedTreatmentIds: List<Long>) {
         viewModelScope.launch {
             val c = dao.activeCourseOnce() ?: return@launch
             val today = LocalDate.now()
-            val current = dao.assignmentsOnOnce(c.id, session, today.toString())
-            val label = if (session == MORNING) "Morning" else "Evening"
+            val current = dao.assignmentsOnOnce(c.id, session, today.toString(), dayType)
+            val label = (if (dayType == com.pasha.skincare.data.WEEKEND) "Weekend " else "Weekday ") + (if (session == MORNING) "morning" else "evening")
             current.filter { it.treatmentId !in orderedTreatmentIds }.forEach {
                 dao.closeAssignment(it.id, today.minusDays(1).toString())
                 log("$label routine: removed treatment #${it.treatmentId}")
@@ -376,6 +376,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             treatmentId = tid,
                             position = index,
                             validFrom = today.toString(),
+                            dayType = dayType,
                         ),
                     )
                     log("$label routine: added treatment #$tid")
@@ -385,9 +386,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Treatment ids currently in a session, in order (for the routine editor). */
-    suspend fun routineIds(session: String): List<Long> {
+    suspend fun routineIds(session: String, dayType: String): List<Long> {
         val c = dao.activeCourseOnce() ?: return emptyList()
-        return dao.assignmentsOnOnce(c.id, session, LocalDate.now().toString()).map { it.treatmentId }
+        return dao.assignmentsOnOnce(c.id, session, LocalDate.now().toString(), dayType).map { it.treatmentId }
     }
 
     private suspend fun log(text: String) {

@@ -81,16 +81,16 @@ interface AppDao {
 
     // Assignments
     @Query(
-        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session " +
+        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session AND dayType = :dayType " +
             "AND validFrom <= :date AND (validTo IS NULL OR validTo >= :date) ORDER BY position, id"
     )
-    fun assignmentsOn(courseId: Long, session: String, date: String): Flow<List<Assignment>>
+    fun assignmentsOn(courseId: Long, session: String, date: String, dayType: String): Flow<List<Assignment>>
 
     @Query(
-        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session " +
+        "SELECT * FROM Assignment WHERE courseId = :courseId AND session = :session AND dayType = :dayType " +
             "AND validFrom <= :date AND (validTo IS NULL OR validTo >= :date) ORDER BY position, id"
     )
-    suspend fun assignmentsOnOnce(courseId: Long, session: String, date: String): List<Assignment>
+    suspend fun assignmentsOnOnce(courseId: Long, session: String, date: String, dayType: String): List<Assignment>
 
     @Insert
     suspend fun insertAssignment(a: Assignment): Long
@@ -287,7 +287,7 @@ interface AppDao {
         BodyPart::class, Product::class, Treatment::class, Course::class,
         Assignment::class, DailyRecord::class, ChangeLog::class, Note::class, Appointment::class, CoursePause::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -303,7 +303,7 @@ abstract class AppDb : RoomDatabase() {
                     context.applicationContext,
                     AppDb::class.java,
                     "skincare.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }
@@ -339,6 +339,20 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `CoursePause` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`courseId` INTEGER NOT NULL, `fromDate` TEXT NOT NULL, `toDate` TEXT)"
+        )
+    }
+}
+
+/**
+ * Version 5 splits every routine into a weekday set and a weekend set. Each existing assignment becomes a weekday one,
+ * and an identical weekend copy is added, so nothing looks different until the person edits one of them.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `Assignment` ADD COLUMN `dayType` TEXT NOT NULL DEFAULT 'WEEKDAY'")
+        db.execSQL(
+            "INSERT INTO `Assignment` (`courseId`, `session`, `treatmentId`, `position`, `validFrom`, `validTo`, `dayType`) " +
+                "SELECT `courseId`, `session`, `treatmentId`, `position`, `validFrom`, `validTo`, 'WEEKEND' FROM `Assignment` WHERE `dayType` = 'WEEKDAY'"
         )
     }
 }

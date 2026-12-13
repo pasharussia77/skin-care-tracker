@@ -214,6 +214,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Adds the ready-made medicines that are not in the library yet, then reports how many were added. */
+    fun addStarterMedicines(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val n = StarterMedicines.addMissing(getApplication(), dao)
+            log("Added $n starter medicine(s)")
+            onDone(n)
+        }
+    }
+
     fun updateProduct(p: Product, name: String, description: String, photo: String? = p.photoPath) {
         viewModelScope.launch {
             if (p.photoPath != null && p.photoPath != photo) Photos.delete(getApplication(), p.photoPath)

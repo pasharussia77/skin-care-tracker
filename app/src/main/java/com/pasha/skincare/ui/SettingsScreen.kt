@@ -292,8 +292,21 @@ private fun ProductsScreen(vm: AppViewModel, back: () -> Unit) {
     var editing by remember { mutableStateOf<Product?>(null) }
     var deleting by remember { mutableStateOf<Product?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val starterCtx = LocalContext.current
     Header("Medicines and Products", back) { TextButton(onClick = { adding = true }) { Text("+ Add") } }
     LazyColumn(Modifier.padding(horizontal = 16.dp)) {
+        item {
+            TextButton(onClick = {
+                vm.addStarterMedicines { n ->
+                    android.widget.Toast.makeText(
+                        starterCtx,
+                        if (n == 0) "All starter medicines are already here" else "Added $n starter medicine(s)",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }) { Text("Add the ${StarterMedicines.count} starter medicines (with pictures)") }
+            HorizontalDivider()
+        }
         items(products, key = { it.id }) { p: Product ->
             Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 p.photoPath?.let { PhotoThumb(it, 48.dp); Box(Modifier.padding(end = 12.dp)) }
